@@ -1,54 +1,163 @@
-
 # 🤝 Руководство по участию / Contributing Guide
 
 Спасибо за интерес к проекту UNI-T UT61E+ Data Logger! Мы приветствуем любое участие.
-
-Thank you for your interest in UNI-T UT61E+ Data Logger project! We welcome any contributions.
 
 ---
 
 ## 🐛 Сообщения об ошибках / Bug Reports
 
-Если вы нашли ошибку / If you found a bug:
+Если вы нашли ошибку:
 
 1. Проверьте, не сообщалось ли о ней в [Issues](../../issues)
-   Check if it was already reported in [Issues](../../issues)
-
 2. Если нет — создайте новый Issue
-   If not - create new Issue
-
-3. Опишите / Describe:
-   - Версию программы / Program version
-   - Версию Python и ОС / Python and OS version
-   - Шаги для воспроизведения / Steps to reproduce
-   - Ожидаемое и фактическое поведение / Expected and actual behavior
-   - Текст ошибки (если есть) / Error text (if any)
-   - Скриншоты (если применимо) / Screenshots (if applicable)
+3. Опишите:
+   - Версию программы
+   - Версию Python и ОС
+   - Шаги для воспроизведения
+   - Ожидаемое и фактическое поведение
+   - Текст ошибки (если есть)
+   - Скриншоты (если применимо)
 
 ---
 
 ## 💡 Предложения по улучшению / Feature Requests
 
-Есть идея? Отлично! / Have an idea? Great!
+Есть идея? Отлично!
 
 1. Создайте Issue с меткой `enhancement`
-   Create Issue with `enhancement` label
-
-2. Подробно опишите идею / Describe idea in detail
-
-3. Обсудите её с сообществом / Discuss it with community
-
+2. Подробно опишите идею
+3. Обсудите её с сообществом
 4. Если идея одобрена — можете создать Pull Request
-   If idea approved - you can create Pull Request
 
 ---
 
 ## 🔧 Внесение изменений / Making Changes
 
-### Процесс разработки / Development Process
+## 🔧 Процесс разработки / Development Process
 
-1. Форкните репозиторий / Fork the repository
+1. Форкните репозиторий
 
-2. Клонируйте свой форк / Clone your fork:
+2. Клонируйте свой форк:
    ```bash
    git clone https://github.com/RudovichBy/ut61e-logger.git
+   ```
+
+3. Создайте ветку для ваших изменений:
+   ```bash
+   git checkout -b feature/amazing-feature
+   ```
+
+4. Внесите изменения и протестируйте
+
+5. Закоммитьте изменения:
+   ```bash
+   git commit -m 'Add amazing feature'
+   ```
+
+6. Отправьте в свой форк:
+   ```bash
+   git push origin feature/amazing-feature
+   ```
+
+7. Создайте Pull Request
+
+---
+
+## 📝 Стиль кода / Code Style
+
+- Следуйте **PEP 8**
+- Используйте **type hints**
+- Пишите **docstrings** для функций и классов
+- Добавляйте комментарии для сложной логики
+
+#### Пример / Example
+
+```python
+def calculate_average(values: list[float]) -> float:
+    """
+    Вычисляет среднее значение списка чисел.
+    
+    Args:
+        values: Список чисел
+        
+    Returns:
+        Среднее значение
+        
+    Raises:
+        ValueError: Если список пустой
+    """
+    if not values:
+        raise ValueError("Список не может быть пустым")
+    
+    return sum(values) / len(values)
+```
+
+---
+
+## 🧪 Тестирование / Testing
+
+Перед созданием Pull Request убедитесь:
+
+- [ ] Программа запускается без ошибок
+- [ ] Все существующие функции работают
+- [ ] Новые функции протестированы
+- [ ] В коде нет отладочных `print()`
+
+---
+
+## 📚 Документация / Documentation
+
+Помогите улучшить документацию:
+
+- Исправьте опечатки
+- Добавьте примеры использования
+- Переведите на другие языки
+- Обновите устаревшую информацию
+
+---
+
+## 🌍 Переводы / Translations
+
+Хотите перевести интерфейс на свой язык?
+
+1. Откройте файл `i18n.py`
+2. Добавьте новый словарь переводов
+3. Создайте Pull Request
+
+---
+
+## 📦 Структура проекта / Project Structure
+
+```
+ut61e-logger/
+├── main.py                  # Точка входа
+├── main_window.py           # Главное окно
+├── ut61e_driver.py          # Драйвер мультиметра
+├── i18n.py                  # Локализация
+├── icon.ico                 # Иконка приложения
+├── requirements.txt         # Зависимости
+├── README.md                # Описание проекта
+├── INSTALL.md               # Инструкция по установке
+├── BUILD_EXE.md             # Сборка EXE
+├── TROUBLESHOOTING.md       # Решение проблем
+├── CHANGELOG.md             # История изменений
+└── docs/                    # Документация
+    ├── USAGE.md             # Руководство пользователя
+    └── screenshots/         # Скриншоты
+```
+
+---
+
+## ❓ Вопросы / Questions
+
+Есть вопросы? Создайте Issue с меткой `question` или напишите в discussions.
+
+---
+
+## 📄 Лицензия / License
+
+Внося изменения, вы соглашаетесь, что ваш код будет распространяться под лицензией MIT.
+
+---
+
+## 🎉 Спасибо за ваш вклад! / Thank you for your contribution!

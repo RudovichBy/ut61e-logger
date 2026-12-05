@@ -1,13 +1,10 @@
-# Основные зависимости
+# Основные зависимости / Main dependencies
 PyQt5>=5.15.0
 pyqtgraph>=0.13.0
 numpy>=1.26.0
 
-# Работа с USB HID устройствами
+# Работа с USB HID устройствами / USB HID devices
 hidapi>=0.10.0
 
-# Экспорт в Excel
+# Экспорт в Excel / Excel export
 openpyxl>=3.0.0
-
-# Сборка EXE (опционально)
-# pyinstaller>=6.0.0

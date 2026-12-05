@@ -2,8 +2,6 @@
 
 Подробное руководство по решению типичных проблем с UNI-T UT61E+ Data Logger.
 
-Detailed guide for solving common issues with UNI-T UT61E+ Data Logger.
-
 ---
 
 ## 🔌 Адаптер не обнаружен / Adapter not detected
@@ -17,70 +15,236 @@ Detailed guide for solving common issues with UNI-T UT61E+ Data Logger.
 
 #### 1. Проверьте подключение / Check connection
 
-- [ ] USB-адаптер подключён к мультиметру / USB adapter connected to multimeter
-- [ ] Адаптер подключён к USB-порту компьютера / Adapter connected to computer USB port
-- [ ] Попробуйте другой USB-порт / Try another USB port
-- [ ] Кабель работает (не только для зарядки!) / Cable works (not charging-only!)
+- [ ] USB-адаптер подключён к мультиметру
+- [ ] Адаптер подключён к USB-порту компьютера
+- [ ] Попробуйте другой USB-порт
+- [ ] Кабель работает (не только для зарядки!)
 
 #### 2. Проверьте драйверы / Check drivers
 
-**Для WCH CH9329 / For WCH CH9329:**
+**Для WCH CH9329:**
 
-1. Откройте "Диспетчер устройств" / Open "Device Manager"
-2. Найдите устройство в разделе "Устройства HID" / Find device in "HID devices"
+1. Откройте "Диспетчер устройств"
+2. Найдите устройство в разделе "Устройства HID"
 3. Если есть жёлтый восклицательный знак — переустановите драйвер
-   If yellow exclamation mark - reinstall driver
 4. Скачайте драйвер с [официального сайта WCH](http://www.wch-ic.com/downloads/)
-   Download driver from [WCH official site](http://www.wch-ic.com/downloads/)
 
-**Для Silicon Labs CP2110 / For Silicon Labs CP2110:**
+**Для Silicon Labs CP2110:**
 
 1. Скачайте драйвер с [официального сайта Silicon Labs](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers)
-   Download driver from [Silicon Labs official site](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers)
 2. Если драйвер не работает, используйте **Zadig**:
-   If driver doesn't work, use **Zadig**:
    - Скачайте Zadig: https://zadig.akeo.ie/
-   - Запустите от имени администратора / Run as administrator
+   - Запустите от имени администратора
    - **Options → List All Devices**
    - Выберите **CP2110** (VID 10C4, PID EA80)
-   - Замените драйвер на **WinUSB** / Replace driver with **WinUSB**
-   - Перезагрузите компьютер / Reboot computer
+   - Замените драйвер на **WinUSB**
+   - Перезагрузите компьютер
 
 #### 3. Проверьте VID/PID / Check VID/PID
 
 Откройте "Диспетчер устройств" → свойства устройства → вкладка "Сведения" → "ИД оборудования":
 
-Open "Device Manager" → device properties → "Details" tab → "Hardware Ids":
-
-Должно быть одно из / Should be one of:
+Должно быть одно из:
 - `VID_1A86&PID_E429` (WCH CH9329)
 - `VID_10C4&PID_EA80` (Silicon Labs CP2110)
 
 Если VID/PID другой — у вас несовместимый адаптер.
 
-If VID/PID is different - you have incompatible adapter.
-
-#### 4. Перезапустите программу / Restart program
-
-- Закройте программу полностью / Close program completely
-- Отключите и подключите адаптер / Disconnect and reconnect adapter
-- Запустите программу снова / Run program again
-
 ---
 
 ## 💻 Программа не запускается / Program doesn't start
 
-### Симптомы / Symptoms
-
-- EXE-файл запускается и сразу закрывается / EXE starts and immediately closes
-- Ошибка при запуске `python main.py` / Error when running `python main.py`
-
 ### Решение / Solution
 
-#### 1. Запустите с консолью для просмотра ошибки / Run with console to see error
-
-Соберите DEBUG-версию / Build DEBUG version:
+#### 1. Запустите с консолью для просмотра ошибки
 
 ```cmd
 pyinstaller --onefile --console --name "UT61E_Logger_DEBUG" main.py
 dist\UT61E_Logger_DEBUG.exe
+```
+
+#### 2. Проверьте зависимости
+
+```cmd
+venv\Scripts\activate
+pip install -r requirements.txt --force-reinstall
+```
+
+#### 3. Проверьте версию Python
+
+```cmd
+python --version
+```
+
+Должна быть версия 3.8 или выше.
+
+> 💡 **Рекомендация:** Используйте Python 3.11 для максимальной стабильности.
+
+#### 4. Пересоздайте виртуальное окружение
+
+Если переместили проект в другую папку:
+
+```cmd
+deactivate
+rmdir /s /q venv
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+---
+
+## 📊 График не отображается / Graph doesn't display
+
+### Решение / Solution
+
+1. Убедитесь, что мультиметр подключён
+2. Проверьте строку статуса — должно быть "Подключено"
+3. Включите мультиметр и выберите режим измерения
+4. На экране мультиметра должен появиться значок **USB** или **SEND**
+5. Если значка нет — нажмите и удерживайте кнопку **SELECT** 2-3 секунды
+6. Перезапустите программу
+
+---
+
+## 📋 Таблица не заполняется / Table doesn't fill
+
+### Решение / Solution
+
+1. **Включите автозапись** — чекбокс "☑ Автозапись при касании щупом" (по умолчанию выключена)
+2. **Проверьте порог шума** — по умолчанию 0.01 V, можно изменить в настройках
+3. **Проверьте задержку стабилизации** — по умолчанию 0.5 сек
+4. **Используйте ручную запись** — кнопка "➕ Записать текущее"
+5. **Проверьте режим мультиметра** — в режимах CONT и DIDOE детектор шума не работает
+
+---
+
+## 📤 Экспорт не работает / Export doesn't work
+
+### Решение / Solution
+
+1. **Проверьте права доступа** — убедитесь, что у вас есть права на запись в выбранную папку
+2. **Закройте файл в Excel** — если XLSX открыт, закройте его
+3. **Проверьте зависимости:**
+
+```cmd
+pip install openpyxl --force-reinstall
+```
+
+4. **Проверьте путь** — избегайте специальных символов, используйте латинские буквы
+
+---
+
+## 💾 Настройки не сохраняются / Settings aren't saved
+
+### Решение / Solution
+
+Настройки хранятся в реестре Windows:
+
+```
+HKEY_CURRENT_USER\Software\UT61E\UT61E_Logger
+```
+
+1. **Проверьте права на запись в реестр**
+2. **Проверьте антивирус** — добавьте программу в исключения
+3. **Запустите от имени администратора**
+
+---
+
+## 💡 Подсказки не отображаются / Tooltips don't show
+
+### Решение / Solution
+
+1. **Включите подсказки** — чекбокс "💡 Подсказки" (по умолчанию выключены)
+2. **Подождите 1-2 секунды** — подсказки появляются с задержкой
+3. **Проверьте настройки Windows** — Панель управления → Параметры проводника → Включить всплывающие подсказки
+
+---
+
+## 🔴 КЗ не выделяется красным / Short circuit isn't highlighted
+
+### Решение / Solution
+
+1. **Проверьте режим** — должно быть **CONT** (прозвонка) или **DIDOE** (диод)
+2. **Проверьте порог КЗ:**
+   - По умолчанию для **CONT**: **1.0 Ом**
+   - По умолчанию для **DIDOE**: **0.1 В**
+3. **Проверьте значение** — должно быть **меньше** порога КЗ
+
+---
+
+## 🌍 Язык не переключается / Language doesn't switch
+
+### Решение / Solution
+
+1. **Перезапустите программу**
+2. **Проверьте настройки** — удалите ключ в реестре:
+
+```
+HKEY_CURRENT_USER\Software\UT61E\UT61E_Logger\language
+```
+
+---
+
+## ⚡ Программа работает медленно / Program works slowly
+
+### Решение / Solution
+
+1. **Закройте другие программы** — освободите оперативную память
+2. **Уменьшите количество точек на графике** — измените `self.max_points` в коде (по умолчанию 1000)
+3. **Отключите автозапись** — если она не нужна
+
+---
+
+## 🐞 Программа падает с ошибкой / Program crashes
+
+### Решение / Solution
+
+1. **Соберите DEBUG-версию:**
+
+```cmd
+pyinstaller --onefile --console --name "UT61E_Logger_DEBUG" main.py
+```
+
+2. **Запустите и скопируйте ошибку**
+
+3. **Создайте Issue на GitHub:**
+   - [GitHub Issues](../../issues)
+   - Опишите проблему
+   - Приложите скриншот
+   - Приложите текст ошибки
+
+4. **Укажите:**
+   - Версию программы
+   - Версию Windows
+   - Тип USB-адаптера (WCH или CP2110)
+   - Модель мультиметра
+
+---
+
+## 📞 Не нашли решение? / Didn't find solution?
+
+### Шаг 1: Проверьте документацию
+
+- [📖 Руководство пользователя](docs/USAGE.md)
+- [🔧 Инструкция по установке](INSTALL.md)
+- [🏗️ Сборка EXE](BUILD_EXE.md)
+
+### Шаг 2: Соберите DEBUG-версию
+
+```cmd
+pyinstaller --onefile --console --name "UT61E_Logger_DEBUG" main.py
+dist\UT61E_Logger_DEBUG.exe
+```
+
+### Шаг 3: Создайте Issue
+
+- Перейдите на [GitHub Issues](../../issues)
+- Нажмите **"New Issue"**
+- Выберите шаблон **"Bug Report"**
+- Заполните все поля
+- Приложите скриншот и логи
+
+### Шаг 4: Ожидайте ответа
+
+Обычно ответ приходит в течение 24-48 часов.
