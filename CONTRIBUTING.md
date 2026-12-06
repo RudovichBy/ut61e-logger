@@ -39,7 +39,7 @@
 
 2. Клонируйте свой форк:
    ```bash
-   git clone https://github.com/{USERNAME}/ut61e-logger.git
+   git clone https://github.com/RudovichBy/ut61e-logger.git
    ```
 
 3. Создайте ветку для ваших изменений:

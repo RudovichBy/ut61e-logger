@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
-Spec-файл для сборки UT61E+ Data Logger v3.3.13
+Spec-файл для сборки UT61E+ Data Logger v3.4.0
 Использование: pyinstaller --noconfirm --clean ut61e_logger.spec
 """
 
@@ -81,7 +81,7 @@ exe = EXE(
     a.zipfiles,
     a.datas,
     [],
-    name='UT61E_Logger_v3.3.13',
+    name='UT61E_Logger_v3.4.0',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

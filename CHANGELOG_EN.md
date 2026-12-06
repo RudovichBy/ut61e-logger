@@ -2,8 +2,82 @@
 
 All significant changes to the project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/lang/ru/).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/lang/en/).
+
+## [3.4.0] - 2026-12-07
+
+### 🎯 First Stable Release
+
+The first release with a full set of features for professional use of the UNI-T UT61E+ multimeter.
+
+### ✨ Added
+- **Floating window** with multimeter readings on top of other programs
+- **Dark/light theme switcher** for the entire program
+- **About window** with tabs and version history from CHANGELOG.md
+- **"Check for updates" button** in the "About" window
+- **"Support the project" button** (link to GitHub)
+- **"Open settings folder" button**
+- **Translation of the "About" window** when switching languages ​​RU/EN
+- **Version history filtering** — only major and minor versions (X.Y.0)
+- **Preparation for publishing on GitHub** — all .md files updated
+- **Preparation for EXE build** — spec file and build.py updated
+
+### 🔧 Fixed
+- All Bugs accumulated in versions 3.0.0 - 3.3.19
+- Fixed display of checkbox icons and spinbox arrows
+- Fixed closing of a floating window along with the program
+## [3.3.19] - 2026-12-06
+
+### 🔧 Fixed
+- **Checkboxes and Spinboxes**: Fixed an issue where checkboxes and arrows were not displayed or merged with the background
+- **Root of the problem**: The global rule `QWidget { background-color: ... }` in QSS broke the native rendering of child widgets (checkbox indicators, spinbox buttons)
+- **Solution**: Switch to `QPalette` (Qt's native color-changing mechanism) + `Fusion` style (fully supports palettes)
+- QSS is reserved for specific elements only: QGroupBox, QTabWidget, QTableWidget, QScrollBar, QMenu, QToolTip
+- Checkboxes, radio buttons, spinboxes, and QLineEdit are now drawn natively by Qt, taking the palette into account.
+- Floating windows have also been migrated to QPalette.
+## [3.3.18] - 2026-12-06
+
+### 🔧 Fixed
+- **Final solution to the icon issue**: completely removed customization of `QCheckBox::indicator` and `QSpinBox::up-button/down-button`
+- Added setting for the native Windows style (`windowsvista`) in `main.py`
+- Qt now uses standard Windows elements, which are guaranteed to work in both themes.
+- This is a compromise: elements look like standard Windows elements, but functionality is guaranteed.
+## [3.3.17] - 2026-12-06
+
+### 🔧 Fixed
+- **Checkbox Borders**: Added visible borders (`border: 1px solid #888888`) for ::indicator in both themes
+- **Spinbox Arrows**: Added custom ::up-button and ::down-button with visible borders and background; native Qt arrows are displayed automatically
+- **Radio Buttons**: Added visible borders for ::indicator
+- The fix works in both themes (dark and light)
+## [3.3.16] - 2026-12-06
+
+### 🔧 Fixed
+- **Checkbox Icons**: Removed `QCheckBox::indicator` customization — Qt now draws standard Windows checkboxes with check marks
+- **Arrows Spinboxes**: Removed customization of `QSpinBox::up-button/down-button` — Qt now draws standard Windows arrows ▲▼
+- This is a compromise: the elements look like standard Windows ones, but are guaranteed to work.
+## [3.3.15] - 2026-12-06
+
+### 🔧 Fixed
+- **Checkbox and Radio Button Icons**: Removed broken SVG data-URIs, now Qt draws native checkmarks and dots over a blue background.
+- **Spinbox Arrows**: Removed custom border triangles, now Qt draws native arrows ▲▼
+- The fix works in both themes (dark and light).
+## [3.3.14] - 2026-12-06
+
+### 🔧 Fixed
+- **Checkbox display in light theme**: Fixed an issue where checkboxes were displayed as empty squares without checkmarks.
+- **Spinbox button display**: Added styles for the increase/decrease buttons (up/down arrows) in QSpinBox and QDoubleSpinBox.
+- Improved visibility of controls in light theme.
+## [3.3.13] - 2026-12-06
+
+### 🏗️ Added
+- **Preparing for EXE file build**:
+- Created spec file `ut61e_logger.spec` with correct settings.
+- Created convenient build script `build.py`.
+- Updated `BUILD_EXE.md` with up-to-date instructions.
+- Updated `.gitignore` to exclude build artifacts.
+- Included in the build: `icon.ico`, `CHANGELOG.md`. `CHANGELOG_EN.md`, `LICENSE`, `README.md`
+- All necessary hidden imports have been added (hid, openpyxl, pyqtgraph, numpy, PyQt5)
 
 ## [3.3.12] - 2026-12-06
 

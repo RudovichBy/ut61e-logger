@@ -30,329 +30,56 @@ from i18n import I18N
 
 # === ТЁМНАЯ ТЕМА (v3.3.0) ===
 DARK_THEME_QSS = """
-QMainWindow, QDialog {
-    background-color: #2b2b2b;
-    color: #e0e0e0;
-}
-QWidget {
-    background-color: #2b2b2b;
-    color: #e0e0e0;
-    font-family: "Segoe UI", Arial, sans-serif;
-}
-QGroupBox {
-    background-color: #333333;
-    border: 1px solid #555555;
-    border-radius: 6px;
-    margin-top: 12px;
-    padding-top: 14px;
-    color: #e0e0e0;
-}
-QGroupBox::title {
-    subcontrol-origin: margin;
-    left: 12px;
-    padding: 0 6px;
-    color: #ffffff;
-    font-weight: bold;
-}
-QLabel {
-    background-color: transparent;
-    color: #e0e0e0;
-}
-QPushButton {
-    background-color: #3d3d3d;
-    color: #e0e0e0;
-    border: 1px solid #555555;
-    border-radius: 4px;
-    padding: 5px 12px;
-}
-QPushButton:hover {
-    background-color: #4a4a4a;
-    border: 1px solid #6a6a6a;
-}
-QPushButton:pressed {
-    background-color: #2a2a2a;
-}
-QPushButton:disabled {
-    background-color: #333333;
-    color: #666666;
-    border: 1px solid #444444;
-}
-QLineEdit, QSpinBox, QDoubleSpinBox {
-    background-color: #3d3d3d;
-    color: #e0e0e0;
-    border: 1px solid #555555;
-    border-radius: 4px;
-    padding: 3px 6px;
-}
-QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {
-    border: 1px solid #0078d4;
-}
-QCheckBox {
-    background-color: transparent;
-    color: #e0e0e0;
-    spacing: 6px;
-}
-QCheckBox::indicator {
-    width: 16px;
-    height: 16px;
-    border: 1px solid #666666;
-    border-radius: 3px;
-    background-color: #3d3d3d;
-}
-QCheckBox::indicator:checked {
-    background-color: #0078d4;
-    border: 1px solid #0078d4;
-}
-QTabWidget::pane {
-    border: 1px solid #555555;
-    background-color: #2b2b2b;
-    border-radius: 4px;
-}
-QTabBar::tab {
-    background-color: #333333;
-    color: #cccccc;
-    border: 1px solid #555555;
-    border-bottom: none;
-    border-top-left-radius: 4px;
-    border-top-right-radius: 4px;
-    padding: 6px 12px;
-    margin-right: 2px;
-}
-QTabBar::tab:selected {
-    background-color: #2b2b2b;
-    color: #ffffff;
-    border-bottom: 2px solid #0078d4;
-}
-QTabBar::tab:hover {
-    background-color: #3d3d3d;
-}
-QTableWidget {
-    background-color: #2b2b2b;
-    alternate-background-color: #333333;
-    color: #e0e0e0;
-    gridline-color: #444444;
-    border: 1px solid #555555;
-}
-QTableWidget::item {
-    padding: 4px;
-}
-QTableWidget::item:selected {
-    background-color: #0078d4;
-    color: #ffffff;
-}
-QHeaderView::section {
-    background-color: #333333;
-    color: #ffffff;
-    padding: 6px;
-    border: 1px solid #555555;
-    font-weight: bold;
-}
-QScrollBar:vertical {
-    background-color: #2b2b2b;
-    width: 12px;
-    border: none;
-}
-QScrollBar::handle:vertical {
-    background-color: #555555;
-    min-height: 20px;
-    border-radius: 6px;
-}
-QScrollBar::handle:vertical:hover {
-    background-color: #666666;
-}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-    height: 0px;
-}
-QStatusBar {
-    background-color: #1e1e1e;
-    color: #cccccc;
-    border-top: 1px solid #555555;
-}
-QMenuBar {
-    background-color: #1e1e1e;
-    color: #e0e0e0;
-}
-QMenuBar::item:selected {
-    background-color: #3d3d3d;
-}
-QMenu {
-    background-color: #2b2b2b;
-    color: #e0e0e0;
-    border: 1px solid #555555;
-}
-QMenu::item:selected {
-    background-color: #0078d4;
-}
-QToolTip {
-    background-color: #1e1e1e;
-    color: #e0e0e0;
-    border: 1px solid #555555;
-    padding: 4px;
-}
+# v3.3.19: Только специфичные элементы. Базовые цвета — через QPalette.
+# НЕ кастомизируем QWidget, QCheckBox::indicator, QSpinBox::up/down-button,
+# QLineEdit, QRadioButton::indicator — иначе галочки и стрелки исчезнут.
+
+QGroupBox { border: 1px solid #555555; border-radius: 6px; margin-top: 12px; padding-top: 14px; }
+QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; font-weight: bold; }
+QPushButton { border-radius: 4px; padding: 5px 12px; }
+QPushButton:hover { border: 1px solid #6a6a6a; }
+QTabWidget::pane { border: 1px solid #555555; border-radius: 4px; }
+QTabBar::tab { border: 1px solid #555555; border-bottom: none; border-top-left-radius: 4px; border-top-right-radius: 4px; padding: 6px 12px; margin-right: 2px; }
+QTabBar::tab:selected { border-bottom: 2px solid #0078d4; }
+QTableWidget { gridline-color: #444444; border: 1px solid #555555; }
+QTableWidget::item { padding: 4px; }
+QHeaderView::section { padding: 6px; border: 1px solid #555555; font-weight: bold; }
+QScrollBar:vertical { width: 12px; border: none; }
+QScrollBar::handle:vertical { background-color: #555555; min-height: 20px; border-radius: 6px; }
+QScrollBar::handle:vertical:hover { background-color: #666666; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+QScrollBar:horizontal { height: 12px; border: none; }
+QScrollBar::handle:horizontal { background-color: #555555; min-width: 20px; border-radius: 6px; }
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; }
+QStatusBar { border-top: 1px solid #555555; }
+QMenu { border: 1px solid #555555; }
+QToolTip { border: 1px solid #555555; padding: 4px; }
 """
 
 # === СВЕТЛАЯ ТЕМА (v3.3.0) ===
 LIGHT_THEME_QSS = """
-QMainWindow, QDialog {
-    background-color: #f5f5f5;
-    color: #222222;
-}
-QWidget {
-    background-color: #f5f5f5;
-    color: #222222;
-    font-family: "Segoe UI", Arial, sans-serif;
-}
-QGroupBox {
-    background-color: #ffffff;
-    border: 1px solid #cccccc;
-    border-radius: 6px;
-    margin-top: 12px;
-    padding-top: 14px;
-    color: #222222;
-}
-QGroupBox::title {
-    subcontrol-origin: margin;
-    left: 12px;
-    padding: 0 6px;
-    color: #111111;
-    font-weight: bold;
-}
-QLabel {
-    background-color: transparent;
-    color: #222222;
-}
-QPushButton {
-    background-color: #ffffff;
-    color: #222222;
-    border: 1px solid #cccccc;
-    border-radius: 4px;
-    padding: 5px 12px;
-}
-QPushButton:hover {
-    background-color: #e8e8e8;
-    border: 1px solid #aaaaaa;
-}
-QPushButton:pressed {
-    background-color: #d0d0d0;
-}
-QPushButton:disabled {
-    background-color: #f0f0f0;
-    color: #999999;
-    border: 1px solid #dddddd;
-}
-QLineEdit, QSpinBox, QDoubleSpinBox {
-    background-color: #ffffff;
-    color: #222222;
-    border: 1px solid #cccccc;
-    border-radius: 4px;
-    padding: 3px 6px;
-}
-QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {
-    border: 1px solid #0078d4;
-}
-QCheckBox {
-    background-color: transparent;
-    color: #222222;
-    spacing: 6px;
-}
-QCheckBox::indicator {
-    width: 16px;
-    height: 16px;
-    border: 1px solid #aaaaaa;
-    border-radius: 3px;
-    background-color: #ffffff;
-}
-QCheckBox::indicator:checked {
-    background-color: #0078d4;
-    border: 1px solid #0078d4;
-}
-QTabWidget::pane {
-    border: 1px solid #cccccc;
-    background-color: #ffffff;
-    border-radius: 4px;
-}
-QTabBar::tab {
-    background-color: #e8e8e8;
-    color: #555555;
-    border: 1px solid #cccccc;
-    border-bottom: none;
-    border-top-left-radius: 4px;
-    border-top-right-radius: 4px;
-    padding: 6px 12px;
-    margin-right: 2px;
-}
-QTabBar::tab:selected {
-    background-color: #ffffff;
-    color: #111111;
-    border-bottom: 2px solid #0078d4;
-}
-QTabBar::tab:hover {
-    background-color: #dcdcdc;
-}
-QTableWidget {
-    background-color: #ffffff;
-    alternate-background-color: #f5f5f5;
-    color: #222222;
-    gridline-color: #dddddd;
-    border: 1px solid #cccccc;
-}
-QTableWidget::item {
-    padding: 4px;
-}
-QTableWidget::item:selected {
-    background-color: #0078d4;
-    color: #ffffff;
-}
-QHeaderView::section {
-    background-color: #e8e8e8;
-    color: #222222;
-    padding: 6px;
-    border: 1px solid #cccccc;
-    font-weight: bold;
-}
-QScrollBar:vertical {
-    background-color: #f5f5f5;
-    width: 12px;
-    border: none;
-}
-QScrollBar::handle:vertical {
-    background-color: #cccccc;
-    min-height: 20px;
-    border-radius: 6px;
-}
-QScrollBar::handle:vertical:hover {
-    background-color: #aaaaaa;
-}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-    height: 0px;
-}
-QStatusBar {
-    background-color: #e8e8e8;
-    color: #333333;
-    border-top: 1px solid #cccccc;
-}
-QMenuBar {
-    background-color: #e8e8e8;
-    color: #222222;
-}
-QMenuBar::item:selected {
-    background-color: #d0d0d0;
-}
-QMenu {
-    background-color: #ffffff;
-    color: #222222;
-    border: 1px solid #cccccc;
-}
-QMenu::item:selected {
-    background-color: #0078d4;
-    color: #ffffff;
-}
-QToolTip {
-    background-color: #ffffff;
-    color: #222222;
-    border: 1px solid #cccccc;
-    padding: 4px;
-}
+# v3.3.19: Только специфичные элементы. Базовые цвета — через QPalette.
+
+QGroupBox { border: 1px solid #cccccc; border-radius: 6px; margin-top: 12px; padding-top: 14px; }
+QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; font-weight: bold; }
+QPushButton { border-radius: 4px; padding: 5px 12px; }
+QPushButton:hover { border: 1px solid #aaaaaa; }
+QTabWidget::pane { border: 1px solid #cccccc; border-radius: 4px; }
+QTabBar::tab { border: 1px solid #cccccc; border-bottom: none; border-top-left-radius: 4px; border-top-right-radius: 4px; padding: 6px 12px; margin-right: 2px; }
+QTabBar::tab:selected { border-bottom: 2px solid #0078d4; }
+QTableWidget { gridline-color: #dddddd; border: 1px solid #cccccc; }
+QTableWidget::item { padding: 4px; }
+QHeaderView::section { padding: 6px; border: 1px solid #cccccc; font-weight: bold; }
+QScrollBar:vertical { width: 12px; border: none; }
+QScrollBar::handle:vertical { background-color: #cccccc; min-height: 20px; border-radius: 6px; }
+QScrollBar::handle:vertical:hover { background-color: #aaaaaa; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+QScrollBar:horizontal { height: 12px; border: none; }
+QScrollBar::handle:horizontal { background-color: #cccccc; min-width: 20px; border-radius: 6px; }
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; }
+QStatusBar { border-top: 1px solid #cccccc; }
+QMenu { border: 1px solid #cccccc; }
+QToolTip { border: 1px solid #cccccc; padding: 4px; }
 """
 
 
@@ -671,61 +398,31 @@ class FloatingWindow(QWidget):
 
     # ---------------- Тема ----------------
     def _apply_theme(self):
-        """Применяет тему к плавающему окну и всем его виджетам (v3.3.4)"""
+        """Применяет тему к плавающему окну через QPalette (v3.3.19)"""
+        from PyQt5.QtGui import QPalette, QColor
+        pal = QPalette()
         if self._dark_theme:
-            bg, fg, border, sub = "#2b2b2b", "#e0e0e0", "#555555", "#aaaaaa"
-            btn_hover = "rgba(255, 255, 255, 30)"
+            pal.setColor(QPalette.Window, QColor("#2b2b2b"))
+            pal.setColor(QPalette.WindowText, QColor("#e0e0e0"))
+            pal.setColor(QPalette.Button, QColor("#3d3d3d"))
+            pal.setColor(QPalette.ButtonText, QColor("#e0e0e0"))
+            pal.setColor(QPalette.Highlight, QColor("#0078d4"))
+            pal.setColor(QPalette.HighlightedText, QColor("#ffffff"))
         else:
-            bg, fg, border, sub = "#f5f5f5", "#222222", "#cccccc", "#555555"
-            btn_hover = "rgba(0, 0, 0, 20)"
-        
-        self._base_color = fg
-        self._sub_color = sub
-        
-        # Применяем стиль ко всему окну и всем дочерним виджетам
-        self.setStyleSheet(
-            f"""
-            QWidget {{
-                background-color: {bg};
-                color: {fg};
-            }}
-            QLabel {{
-                background-color: transparent;
-                color: {fg};
-            }}
-            QPushButton {{
-                background-color: transparent;
-                color: {fg};
-                border: none;
-                font-size: 14px;
-                padding: 2px;
-                border-radius: 3px;
-            }}
-            QPushButton:hover {{
-                background-color: {btn_hover};
-            }}
-            QPushButton:pressed {{
-                background-color: {btn_hover};
-            }}
-            QFrame {{
-                color: {border};
-            }}
-            """
-        )
-        
-        # Принудительно обновляем стили всех виджетов
-        self.update()
-        for widget in self.findChildren(QWidget):
-            widget.setStyleSheet("")  # Сбрасываем индивидуальные стили
-            widget.update()
-        
-        # Обновляем цвета специфичных элементов
-        self.lbl_mode.setStyleSheet(f"font-size: 13px; border: none; color: {sub};")
-        self.lbl_min.setStyleSheet(f"font-size: 11px; border: none; color: {sub};")
-        self.lbl_max.setStyleSheet(f"font-size: 11px; border: none; color: {sub};")
-        self.lbl_compact.setStyleSheet(f"font-size: 18px; font-weight: bold; border: none; color: {fg};")
-        
-        # Обновляем цвет значения (сохраняем индикацию КЗ/OL)
+            pal.setColor(QPalette.Window, QColor("#f5f5f5"))
+            pal.setColor(QPalette.WindowText, QColor("#222222"))
+            pal.setColor(QPalette.Button, QColor("#e8e8e8"))
+            pal.setColor(QPalette.ButtonText, QColor("#222222"))
+            pal.setColor(QPalette.Highlight, QColor("#0078d4"))
+            pal.setColor(QPalette.HighlightedText, QColor("#ffffff"))
+        self.setPalette(pal)
+        self.setAutoFillBackground(True)
+        self._base_color = "#e0e0e0" if self._dark_theme else "#222222"
+        self._sub_color = "#aaaaaa" if self._dark_theme else "#555555"
+        self.lbl_mode.setStyleSheet(f"font-size: 13px; border: none; color: {self._sub_color};")
+        self.lbl_min.setStyleSheet(f"font-size: 11px; border: none; color: {self._sub_color};")
+        self.lbl_max.setStyleSheet(f"font-size: 11px; border: none; color: {self._sub_color};")
+        self.lbl_compact.setStyleSheet(f"font-size: 18px; font-weight: bold; border: none; color: {self._base_color};")
         self._paint_value(self.lbl_value.text(), self._current_state)
 
     def _load_settings(self):
@@ -974,7 +671,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '3.3.13'
+        self.VERSION = '3.4.0'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []
@@ -1025,7 +722,7 @@ class MainWindow(QMainWindow):
 
         self.init_ui()
         self.load_settings()  # Загрузка настроек после init_ui
-        self.apply_theme(self._dark_theme)  # v3.3.0: применение темы
+        self.apply_theme(self._dark_theme)  # v3.3.14: применение темы
         self.retranslate_ui()  # Обновление интерфейса с учётом загруженного языка
 
         self.update_timer = QTimer()
@@ -2489,70 +2186,97 @@ class MainWindow(QMainWindow):
 
 
     def apply_theme(self, dark: bool):
-        """Применяет тему ко всему приложению (v3.3.0)"""
+        """Применяет тему через QPalette + точечный QSS (v3.3.19)"""
         from PyQt5.QtWidgets import QApplication
+        from PyQt5.QtGui import QPalette, QColor
         app = QApplication.instance()
         if app is None:
             return
         
         self._dark_theme = dark
         
+        # === 1. QPalette — базовые цвета для всех виджетов ===
+        palette = QPalette()
         if dark:
-            app.setStyleSheet(DARK_THEME_QSS)
-            # График pyqtgraph — тёмная тема
-            try:
-                import pyqtgraph as pg
-                # v3.3.2: График всегда тёмный для лучшей читаемости
-                pg.setConfigOption('background', '#2b2b2b')  # v3.3.3: всегда тёмный
-                pg.setConfigOption('foreground', '#e0e0e0')  # v3.3.3: всегда светлый
-                if hasattr(self, 'plot_widget') and self.plot_widget is not None:
-                    self.plot_widget.setBackground('#2b2b2b')  # v3.3.3: всегда тёмный
-                    if hasattr(self.plot_widget, 'getPlotItem'):
-                        plot_item = self.plot_widget.getPlotItem()
-                        if plot_item is not None:
-                            plot_item.getAxis('bottom').setPen('#e0e0e0')  # v3.3.3: всегда светлый
-                            plot_item.getAxis('left').setPen('#e0e0e0')  # v3.3.3: всегда светлый
-                            plot_item.getAxis('bottom').setTextPen('#e0e0e0')  # v3.3.3: всегда светлый
-                            plot_item.getAxis('left').setTextPen('#e0e0e0')  # v3.3.3: всегда светлый
-            except Exception as e:
-                print(f"[DEBUG] Ошибка применения темы к графику: {e}")
+            palette.setColor(QPalette.Window,          QColor("#2b2b2b"))
+            palette.setColor(QPalette.WindowText,      QColor("#e0e0e0"))
+            palette.setColor(QPalette.Base,            QColor("#3d3d3d"))
+            palette.setColor(QPalette.AlternateBase,   QColor("#333333"))
+            palette.setColor(QPalette.Text,            QColor("#e0e0e0"))
+            palette.setColor(QPalette.Button,          QColor("#3d3d3d"))
+            palette.setColor(QPalette.ButtonText,      QColor("#e0e0e0"))
+            palette.setColor(QPalette.Highlight,       QColor("#0078d4"))
+            palette.setColor(QPalette.HighlightedText, QColor("#ffffff"))
+            palette.setColor(QPalette.ToolTipBase,     QColor("#1e1e1e"))
+            palette.setColor(QPalette.ToolTipText,     QColor("#e0e0e0"))
+            palette.setColor(QPalette.PlaceholderText, QColor("#888888"))
+            palette.setColor(QPalette.Link,            QColor("#4da3ff"))
+            palette.setColor(QPalette.BrightText,      QColor("#ff4444"))
+            # Disabled-состояния
+            palette.setColor(QPalette.Disabled, QPalette.Text,      QColor("#666666"))
+            palette.setColor(QPalette.Disabled, QPalette.ButtonText,QColor("#666666"))
+            palette.setColor(QPalette.Disabled, QPalette.WindowText,QColor("#666666"))
         else:
-            app.setStyleSheet(LIGHT_THEME_QSS)
-            try:
-                import pyqtgraph as pg
-                pg.setConfigOption('background', '#2b2b2b')  # v3.3.3: всегда тёмный
-                pg.setConfigOption('foreground', '#e0e0e0')  # v3.3.3: всегда светлый
-                if hasattr(self, 'plot_widget') and self.plot_widget is not None:
-                    self.plot_widget.setBackground('#2b2b2b')  # v3.3.3: всегда тёмный
-                    if hasattr(self.plot_widget, 'getPlotItem'):
-                        plot_item = self.plot_widget.getPlotItem()
-                        if plot_item is not None:
-                            plot_item.getAxis('bottom').setPen('#e0e0e0')  # v3.3.3: всегда светлый
-                            plot_item.getAxis('left').setPen('#e0e0e0')  # v3.3.3: всегда светлый
-                            plot_item.getAxis('bottom').setTextPen('#e0e0e0')  # v3.3.3: всегда светлый
-                            plot_item.getAxis('left').setTextPen('#e0e0e0')  # v3.3.3: всегда светлый
-            except Exception as e:
-                print(f"[DEBUG] Ошибка применения темы к графику: {e}")
+            palette.setColor(QPalette.Window,          QColor("#f5f5f5"))
+            palette.setColor(QPalette.WindowText,      QColor("#222222"))
+            palette.setColor(QPalette.Base,            QColor("#ffffff"))
+            palette.setColor(QPalette.AlternateBase,   QColor("#f5f5f5"))
+            palette.setColor(QPalette.Text,            QColor("#222222"))
+            palette.setColor(QPalette.Button,          QColor("#e8e8e8"))
+            palette.setColor(QPalette.ButtonText,      QColor("#222222"))
+            palette.setColor(QPalette.Highlight,       QColor("#0078d4"))
+            palette.setColor(QPalette.HighlightedText, QColor("#ffffff"))
+            palette.setColor(QPalette.ToolTipBase,     QColor("#ffffff"))
+            palette.setColor(QPalette.ToolTipText,     QColor("#222222"))
+            palette.setColor(QPalette.PlaceholderText, QColor("#999999"))
+            palette.setColor(QPalette.Link,            QColor("#0066cc"))
+            palette.setColor(QPalette.BrightText,      QColor("#cc0000"))
+            palette.setColor(QPalette.Disabled, QPalette.Text,      QColor("#aaaaaa"))
+            palette.setColor(QPalette.Disabled, QPalette.ButtonText,QColor("#aaaaaa"))
+            palette.setColor(QPalette.Disabled, QPalette.WindowText,QColor("#aaaaaa"))
         
-        # Обновляем кнопку темы
+        app.setPalette(palette)
+        
+        # === 2. Точечный QSS — только специфичные элементы ===
+        app.setStyleSheet(DARK_THEME_QSS if dark else LIGHT_THEME_QSS)
+        
+        # === 3. График pyqtgraph — всегда тёмный ===
+        try:
+            import pyqtgraph as pg
+            pg.setConfigOption('background', '#2b2b2b')
+            pg.setConfigOption('foreground', '#e0e0e0')
+            if hasattr(self, 'plot_widget') and self.plot_widget is not None:
+                self.plot_widget.setBackground('#2b2b2b')
+                if hasattr(self.plot_widget, 'getPlotItem'):
+                    plot_item = self.plot_widget.getPlotItem()
+                    if plot_item is not None:
+                        plot_item.getAxis('bottom').setPen('#e0e0e0')
+                        plot_item.getAxis('left').setPen('#e0e0e0')
+                        plot_item.getAxis('bottom').setTextPen('#e0e0e0')
+                        plot_item.getAxis('left').setTextPen('#e0e0e0')
+        except Exception as e:
+            print(f"[DEBUG] Ошибка применения темы к графику: {e}")
+        
+        # === 4. Обновление кнопки темы ===
         if hasattr(self, 'btn_theme'):
             self.btn_theme.setText(
                 self.i18n.tr('theme_light') if dark else self.i18n.tr('theme_dark')
             )
         
-        # Синхронизируем с плавающим окном
+        # === 5. Синхронизация с плавающим окном ===
         if hasattr(self, 'floating_window') and self.floating_window is not None:
             try:
                 self.floating_window._set_theme(dark)
             except Exception:
                 pass
         
-        # Сохраняем выбор
+        # === 6. Сохранение выбора ===
         settings = QSettings('UT61E', 'UT61E_Logger')
         settings.setValue('dark_theme', dark)
         
-        print(f"[DEBUG] Тема применена: {'тёмная' if dark else 'светлая'}")
-    
+        print(f"[DEBUG] Тема применена: {'тёмная' if dark else 'светлая'} (QPalette + Fusion)")
+
+
     def toggle_theme(self):
         """Переключает тему (v3.3.0)"""
         current = getattr(self, '_dark_theme', True)

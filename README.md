@@ -9,7 +9,7 @@
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![PyQt5](https://img.shields.io/badge/PyQt-5-green.svg)](https://pypi.org/project/PyQt5/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-3.3.12-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-3.4.0-orange.svg)]()
 [![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)]()
 
 [🇷🇺 Русский](#русский) | [🇬🇧 English](#english)
@@ -46,14 +46,14 @@
 #### Вариант 1: Готовый EXE-файл (рекомендуется)
 
 1. Скачайте последний релиз со страницы [Releases](../../releases)
-2. Запустите `UT61E_Logger_v3.3.12.exe`
+2. Запустите `UT61E_Logger_v3.4.0.exe`
 3. Подключите мультиметр через USB-адаптер
 4. Готово! Программа автоматически определит адаптер
 
 #### Вариант 2: Запуск из исходного кода
 
 ```bash
-git clone https://github.com/{USERNAME}/ut61e-logger.git
+git clone https://github.com/RudovichBy/ut61e-logger.git
 cd ut61e-logger
 
 python -m venv venv
@@ -126,14 +126,14 @@ python main.py
 #### Option 1: Ready EXE file (recommended)
 
 1. Download the latest release from [Releases](../../releases)
-2. Run `UT61E_Logger_v3.3.12.exe`
+2. Run `UT61E_Logger_v3.4.0.exe`
 3. Connect the multimeter via USB adapter
 4. Done!
 
 #### Option 2: Run from source
 
 ```bash
-git clone https://github.com/{USERNAME}/ut61e-logger.git
+git clone https://github.com/RudovichBy/ut61e-logger.git
 cd ut61e-logger
 
 python -m venv venv

@@ -64,7 +64,7 @@ sudo apt install python3 python3-pip python3-venv
 **Вариант А: Через Git (рекомендуется) / Option A: Via Git (recommended)**
 
 ```cmd
-git clone https://github.com/{USERNAME}/ut61e-logger.git
+git clone https://github.com/RudovichBy/ut61e-logger.git
 cd ut61e-logger
 ```
 
