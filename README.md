@@ -9,7 +9,7 @@
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![PyQt5](https://img.shields.io/badge/PyQt-5-green.svg)](https://pypi.org/project/PyQt5/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-3.0.0-orange.svg)]()
+[![Version](https://img.shields.io/badge/version-3.3.12-orange.svg)]()
 [![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)]()
 
 [🇷🇺 Русский](#русский) | [🇬🇧 English](#english)
@@ -46,14 +46,14 @@
 #### Вариант 1: Готовый EXE-файл (рекомендуется)
 
 1. Скачайте последний релиз со страницы [Releases](../../releases)
-2. Запустите `UT61E_Logger_v3.0.0.exe`
+2. Запустите `UT61E_Logger_v3.3.12.exe`
 3. Подключите мультиметр через USB-адаптер
 4. Готово! Программа автоматически определит адаптер
 
 #### Вариант 2: Запуск из исходного кода
 
 ```bash
-git clone https://github.com/RudovichBy/ut61e-logger.git
+git clone https://github.com/{USERNAME}/ut61e-logger.git
 cd ut61e-logger
 
 python -m venv venv
@@ -87,19 +87,6 @@ python main.py
 - **pyqtgraph** — построение графиков
 - **hidapi** — работа с USB HID устройствами
 - **openpyxl** — экспорт в Excel
-
-
-### 📌 Правила версионирования
-
-Проект использует **Semantic Versioning** (семантическое версионирование):
-
-| Тип изменения | Пример | Когда применяется |
-|---------------|--------|-------------------|
-| 🐛 **Патч / исправление бага** | 3.0.0 → 3.0.1 → 3.0.2 | Исправления ошибок, мелкие правки |
-| ✨ **Новые функции** | 3.0.0 → 3.1.0 → 3.2.0 | Добавление новых возможностей |
-| 🎯 **Мажорный релиз** | 3.0.0 → 4.0.0 | Крупные изменения, breaking changes |
-
-Текущая версия: **3.0.0**
 
 ### 📄 Лицензия
 
@@ -139,14 +126,14 @@ python main.py
 #### Option 1: Ready EXE file (recommended)
 
 1. Download the latest release from [Releases](../../releases)
-2. Run `UT61E_Logger_v3.0.0.exe`
+2. Run `UT61E_Logger_v3.3.12.exe`
 3. Connect the multimeter via USB adapter
 4. Done!
 
 #### Option 2: Run from source
 
 ```bash
-git clone https://github.com/RudovichBy/ut61e-logger.git
+git clone https://github.com/{USERNAME}/ut61e-logger.git
 cd ut61e-logger
 
 python -m venv venv
@@ -180,19 +167,6 @@ Detailed instructions: [INSTALL.md](INSTALL.md)
 - **pyqtgraph** — plotting
 - **hidapi** — USB HID devices
 - **openpyxl** — Excel export
-
-
-### 📌 Versioning Rules
-
-The project uses **Semantic Versioning**:
-
-| Change type | Example | When applied |
-|-------------|---------|--------------|
-| 🐛 **Patch / bug fix** | 3.0.0 → 3.0.1 → 3.0.2 | Bug fixes, minor tweaks |
-| ✨ **New features** | 3.0.0 → 3.1.0 → 3.2.0 | Adding new functionality |
-| 🎯 **Major release** | 3.0.0 → 4.0.0 | Major changes, breaking changes |
-
-Current version: **3.0.0**
 
 ### 📄 License
 

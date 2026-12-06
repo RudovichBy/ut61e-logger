@@ -42,7 +42,7 @@ assignees: ''
 ## 💻 Окружение / Environment
 
 - **ОС / OS:** [например, Windows 10 64-bit]
-- **Версия программы / Program version:** [например, 2.3.14]
+- **Версия программы / Program version:** [например, 3.3.12]
 - **Тип USB-адаптера / USB adapter type:** [WCH CH9329 / Silicon Labs CP2110]
 - **Мультиметр / Multimeter:** [UNI-T UT61E+]
 - **Python:** [если запускаете из исходников, укажите версию]
