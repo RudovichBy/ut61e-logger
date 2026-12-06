@@ -974,7 +974,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '3.3.12'
+        self.VERSION = '3.3.13'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []

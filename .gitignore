@@ -67,3 +67,10 @@ fix_*.py
 diagnose_*.py
 create_docs.py
 check_docs.py
+
+# PyInstaller build artifacts
+build/
+dist/
+*.spec
+!ut61e_logger.spec
+build.py

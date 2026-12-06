@@ -6,67 +6,60 @@
 
 ## 📋 Требования / Requirements
 
-- **Python:** 3.8 - 3.12 (для сборки)
+- **Python:** 3.8 - 3.12
 - **Виртуальное окружение** с установленными зависимостями
 - **~500 MB** свободного места на диске
 - **PyInstaller** последней версии
 
 ---
 
-## 🔧 Шаг 1: Установка PyInstaller / Step 1: Install PyInstaller
+## 🚀 Быстрая сборка (рекомендуется)
+
+### Шаг 1: Установка PyInstaller
 
 ```cmd
 venv\Scripts\activate
 pip install pyinstaller
 ```
 
+### Шаг 2: Сборка EXE
+
+```cmd
+python build.py
+```
+
+Результат: `dist\UT61E_Logger_v3.3.13.exe`
+
+### Шаг 3: Очистка (опционально)
+
+```cmd
+python build.py --clean
+```
+
 ---
 
-## 🚀 Шаг 2: Сборка EXE / Step 2: Build EXE
+## 🔍 Отладочная сборка (с консолью)
 
-### Вариант А: Через spec-файл (рекомендуется)
+Если EXE сразу закрывается, соберите версию с консолью для просмотра ошибок:
+
+```cmd
+python build.py --debug
+```
+
+Результат: `dist\UT61E_Logger_v3.3.13_DEBUG.exe`
+
+Запустите из командной строки и посмотрите ошибки:
+
+```cmd
+dist\UT61E_Logger_v3.3.13_DEBUG.exe
+```
+
+---
+
+## 📦 Сборка через spec-файл (вручную)
 
 ```cmd
 pyinstaller --noconfirm --clean ut61e_logger.spec
-```
-
-### Вариант Б: Одной командой
-
-```cmd
-pyinstaller ^
-  --noconfirm ^
-  --clean ^
-  --onefile ^
-  --windowed ^
-  --name "UT61E_Logger_v3.3.12" ^
-  --icon "icon.ico" ^
-  --add-data "icon.ico;." ^
-  --hidden-import=hid ^
-  --hidden-import=openpyxl ^
-  --hidden-import=pyqtgraph ^
-  main.py
-```
-
-**Важные параметры:**
-
-| Параметр | Описание |
-|---|---|
-| `--onefile` | Один EXE-файл (всё внутри) |
-| `--windowed` | Без консольного окна |
-| `--name` | Имя выходного файла |
-| `--icon` | Иконка приложения |
-| `--add-data` | Включить файлы в сборку |
-| `--hidden-import` | Явно добавить модули |
-| `--clean` | Очистить временные файлы |
-
----
-
-## 📦 Шаг 3: Поиск EXE / Step 3: Find the EXE
-
-После завершения сборки (2-5 минут) файл будет здесь:
-
-```
-dist\UT61E_Logger_v3.3.12.exe
 ```
 
 ---
@@ -86,65 +79,11 @@ dist\UT61E_Logger_v3.3.12.exe
 
 ---
 
-## 🖼️ Добавление иконки / Adding Icon
-
-Иконка `icon.ico` должна находиться в корне проекта.
-
-### В spec-файле:
-
-```python
-datas = [('icon.ico', '.')]
-
-exe = EXE(
-    ...
-    icon='icon.ico',
-    ...
-)
-```
-
-### Через команду:
-
-```cmd
-pyinstaller --onefile --windowed --name "UT61E_Logger_v3.3.12" --icon=icon.ico --add-data "icon.ico;." main.py
-```
-
----
-
-## 🔍 Отладочная сборка (с консолью) / Debug build
-
-Если EXE сразу закрывается, соберите версию с консолью для просмотра ошибок:
-
-```cmd
-pyinstaller ^
-  --noconfirm ^
-  --clean ^
-  --onefile ^
-  --console ^
-  --name "UT61E_Logger_DEBUG" ^
-  --icon "icon.ico" ^
-  --add-data "icon.ico;." ^
-  --hidden-import=hid ^
-  --hidden-import=openpyxl ^
-  main.py
-```
-
-Запустите и посмотрите ошибки в консоли:
-
-```cmd
-dist\UT61E_Logger_DEBUG.exe
-```
-
----
-
 ## 🐛 Возможные проблемы / Possible Issues
 
 ### Ошибка: `ModuleNotFoundError: No module named 'hid'`
 
-**Решение:** Добавьте в `hiddenimports` в spec-файле:
-
-```python
-hiddenimports = ['hid', 'openpyxl', 'pyqtgraph']
-```
+**Решение:** Убедитесь, что `hid` указан в `hiddenimports` в spec-файле.
 
 ### Ошибка: `ImportError: DLL load failed`
 
@@ -154,14 +93,11 @@ https://aka.ms/vs/17/release/vc_redist.x64.exe
 
 ### Программа запускается и сразу закрывается
 
-**Решение:** Временно включите консоль в spec-файле:
+**Решение:** Соберите DEBUG-версию:
 
-```python
-exe = EXE(
-    ...
-    console=True,  # Временно
-    ...
-)
+```cmd
+python build.py --debug
+dist\UT61E_Logger_v3.3.13_DEBUG.exe
 ```
 
 ---
@@ -170,14 +106,17 @@ exe = EXE(
 
 1. Скопируйте EXE на другой компьютер (без Python)
 2. Запустите двойным кликом
-3. Подключите мультиметр
+3. Подключите мультиметр через USB-адаптер
 4. Проверьте все функции:
    - ✅ Подключение к мультиметру
    - ✅ График в реальном времени
    - ✅ Таблица записей
    - ✅ Экспорт CSV и XLSX
    - ✅ Сохранение настроек
-   - ✅ Иконка в окне и панели задач
+   - ✅ Переключение языка RU/EN
+   - ✅ Плавающее окно
+   - ✅ Переключение темы
+   - ✅ Окно "О программе"
 
 ---
 
@@ -186,16 +125,47 @@ exe = EXE(
 ```cmd
 rmdir /s /q build
 rmdir /s /q dist
-rmdir /s /q __pycache__
 del *.spec.bak
 ```
 
 ---
 
-## 🎯 Итоговая команда для финальной сборки
+## 📁 Структура проекта после сборки
 
-```cmd
-pyinstaller --noconfirm --clean --onefile --windowed --name "UT61E_Logger_v3.3.12" --icon "icon.ico" --add-data "icon.ico;." --hidden-import=hid --hidden-import=openpyxl --hidden-import=pyqtgraph main.py
+```
+ut61e-logger/
+├── main.py
+├── main_window.py
+├── ut61e_driver.py
+├── i18n.py
+├── icon.ico
+├── build.py              ← Скрипт сборки
+├── ut61e_logger.spec     ← Spec-файл для PyInstaller
+├── requirements.txt
+├── README.md
+├── LICENSE
+├── CHANGELOG.md
+├── CHANGELOG_EN.md
+├── dist/
+│   └── UT61E_Logger_v3.3.13.exe  ← Готовый EXE
+└── ...
 ```
 
-Результат: `dist\UT61E_Logger_v3.3.12.exe`
+---
+
+## 🎯 Итоговые команды
+
+```cmd
+# Установка зависимостей
+pip install -r requirements.txt
+pip install pyinstaller
+
+# Сборка
+python build.py
+
+# Отладочная сборка
+python build.py --debug
+
+# Очистка
+python build.py --clean
+```

@@ -5,6 +5,16 @@
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/),
 и этот проект придерживается [Semantic Versioning](https://semver.org/lang/ru/).
 
+## [3.3.13] - 2026-12-06
+
+### 🏗️ Добавлено
+- **Подготовка к сборке EXE-файла**:
+  - Создан spec-файл `ut61e_logger.spec` с правильными настройками
+  - Создан удобный скрипт сборки `build.py`
+  - Обновлён `BUILD_EXE.md` с актуальными инструкциями
+  - Обновлён `.gitignore` для исключения артефактов сборки
+- В сборку включены: `icon.ico`, `CHANGELOG.md`, `CHANGELOG_EN.md`, `LICENSE`, `README.md`
+- Добавлены все необходимые скрытые импорты (hid, openpyxl, pyqtgraph, numpy, PyQt5)
 ## [3.3.12] - 2026-12-06
 
 ### 🔧 Исправлено
