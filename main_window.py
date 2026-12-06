@@ -1,3 +1,7 @@
+import re
+import platform
+import subprocess
+import webbrowser
 import os
 import csv
 import time
@@ -8,14 +12,953 @@ import decimal
 from PyQt5.QtWidgets import (QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QGroupBox, QFileDialog, QMessageBox, QCheckBox,
     QTableWidget, QTableWidgetItem, QHeaderView, QTabWidget, QDoubleSpinBox,
-    QAbstractItemView)
+    QAbstractItemView,
+    QDialog,
+    QTextBrowser,
+    QFrame,
+)
 from PyQt5.QtCore import Qt, QTimer, QSettings
-from PyQt5.QtGui import QFont, QColor
+from PyQt5.QtGui import QFont, QColor, QIcon
 import pyqtgraph as pg
 import numpy as np
 
 from ut61e_driver import detect_and_create_driver, Measurement
 from i18n import I18N
+
+
+
+
+# === ТЁМНАЯ ТЕМА (v3.3.0) ===
+DARK_THEME_QSS = """
+QMainWindow, QDialog {
+    background-color: #2b2b2b;
+    color: #e0e0e0;
+}
+QWidget {
+    background-color: #2b2b2b;
+    color: #e0e0e0;
+    font-family: "Segoe UI", Arial, sans-serif;
+}
+QGroupBox {
+    background-color: #333333;
+    border: 1px solid #555555;
+    border-radius: 6px;
+    margin-top: 12px;
+    padding-top: 14px;
+    color: #e0e0e0;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 12px;
+    padding: 0 6px;
+    color: #ffffff;
+    font-weight: bold;
+}
+QLabel {
+    background-color: transparent;
+    color: #e0e0e0;
+}
+QPushButton {
+    background-color: #3d3d3d;
+    color: #e0e0e0;
+    border: 1px solid #555555;
+    border-radius: 4px;
+    padding: 5px 12px;
+}
+QPushButton:hover {
+    background-color: #4a4a4a;
+    border: 1px solid #6a6a6a;
+}
+QPushButton:pressed {
+    background-color: #2a2a2a;
+}
+QPushButton:disabled {
+    background-color: #333333;
+    color: #666666;
+    border: 1px solid #444444;
+}
+QLineEdit, QSpinBox, QDoubleSpinBox {
+    background-color: #3d3d3d;
+    color: #e0e0e0;
+    border: 1px solid #555555;
+    border-radius: 4px;
+    padding: 3px 6px;
+}
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+    border: 1px solid #0078d4;
+}
+QCheckBox {
+    background-color: transparent;
+    color: #e0e0e0;
+    spacing: 6px;
+}
+QCheckBox::indicator {
+    width: 16px;
+    height: 16px;
+    border: 1px solid #666666;
+    border-radius: 3px;
+    background-color: #3d3d3d;
+}
+QCheckBox::indicator:checked {
+    background-color: #0078d4;
+    border: 1px solid #0078d4;
+}
+QTabWidget::pane {
+    border: 1px solid #555555;
+    background-color: #2b2b2b;
+    border-radius: 4px;
+}
+QTabBar::tab {
+    background-color: #333333;
+    color: #cccccc;
+    border: 1px solid #555555;
+    border-bottom: none;
+    border-top-left-radius: 4px;
+    border-top-right-radius: 4px;
+    padding: 6px 12px;
+    margin-right: 2px;
+}
+QTabBar::tab:selected {
+    background-color: #2b2b2b;
+    color: #ffffff;
+    border-bottom: 2px solid #0078d4;
+}
+QTabBar::tab:hover {
+    background-color: #3d3d3d;
+}
+QTableWidget {
+    background-color: #2b2b2b;
+    alternate-background-color: #333333;
+    color: #e0e0e0;
+    gridline-color: #444444;
+    border: 1px solid #555555;
+}
+QTableWidget::item {
+    padding: 4px;
+}
+QTableWidget::item:selected {
+    background-color: #0078d4;
+    color: #ffffff;
+}
+QHeaderView::section {
+    background-color: #333333;
+    color: #ffffff;
+    padding: 6px;
+    border: 1px solid #555555;
+    font-weight: bold;
+}
+QScrollBar:vertical {
+    background-color: #2b2b2b;
+    width: 12px;
+    border: none;
+}
+QScrollBar::handle:vertical {
+    background-color: #555555;
+    min-height: 20px;
+    border-radius: 6px;
+}
+QScrollBar::handle:vertical:hover {
+    background-color: #666666;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+QStatusBar {
+    background-color: #1e1e1e;
+    color: #cccccc;
+    border-top: 1px solid #555555;
+}
+QMenuBar {
+    background-color: #1e1e1e;
+    color: #e0e0e0;
+}
+QMenuBar::item:selected {
+    background-color: #3d3d3d;
+}
+QMenu {
+    background-color: #2b2b2b;
+    color: #e0e0e0;
+    border: 1px solid #555555;
+}
+QMenu::item:selected {
+    background-color: #0078d4;
+}
+QToolTip {
+    background-color: #1e1e1e;
+    color: #e0e0e0;
+    border: 1px solid #555555;
+    padding: 4px;
+}
+"""
+
+# === СВЕТЛАЯ ТЕМА (v3.3.0) ===
+LIGHT_THEME_QSS = """
+QMainWindow, QDialog {
+    background-color: #f5f5f5;
+    color: #222222;
+}
+QWidget {
+    background-color: #f5f5f5;
+    color: #222222;
+    font-family: "Segoe UI", Arial, sans-serif;
+}
+QGroupBox {
+    background-color: #ffffff;
+    border: 1px solid #cccccc;
+    border-radius: 6px;
+    margin-top: 12px;
+    padding-top: 14px;
+    color: #222222;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 12px;
+    padding: 0 6px;
+    color: #111111;
+    font-weight: bold;
+}
+QLabel {
+    background-color: transparent;
+    color: #222222;
+}
+QPushButton {
+    background-color: #ffffff;
+    color: #222222;
+    border: 1px solid #cccccc;
+    border-radius: 4px;
+    padding: 5px 12px;
+}
+QPushButton:hover {
+    background-color: #e8e8e8;
+    border: 1px solid #aaaaaa;
+}
+QPushButton:pressed {
+    background-color: #d0d0d0;
+}
+QPushButton:disabled {
+    background-color: #f0f0f0;
+    color: #999999;
+    border: 1px solid #dddddd;
+}
+QLineEdit, QSpinBox, QDoubleSpinBox {
+    background-color: #ffffff;
+    color: #222222;
+    border: 1px solid #cccccc;
+    border-radius: 4px;
+    padding: 3px 6px;
+}
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+    border: 1px solid #0078d4;
+}
+QCheckBox {
+    background-color: transparent;
+    color: #222222;
+    spacing: 6px;
+}
+QCheckBox::indicator {
+    width: 16px;
+    height: 16px;
+    border: 1px solid #aaaaaa;
+    border-radius: 3px;
+    background-color: #ffffff;
+}
+QCheckBox::indicator:checked {
+    background-color: #0078d4;
+    border: 1px solid #0078d4;
+}
+QTabWidget::pane {
+    border: 1px solid #cccccc;
+    background-color: #ffffff;
+    border-radius: 4px;
+}
+QTabBar::tab {
+    background-color: #e8e8e8;
+    color: #555555;
+    border: 1px solid #cccccc;
+    border-bottom: none;
+    border-top-left-radius: 4px;
+    border-top-right-radius: 4px;
+    padding: 6px 12px;
+    margin-right: 2px;
+}
+QTabBar::tab:selected {
+    background-color: #ffffff;
+    color: #111111;
+    border-bottom: 2px solid #0078d4;
+}
+QTabBar::tab:hover {
+    background-color: #dcdcdc;
+}
+QTableWidget {
+    background-color: #ffffff;
+    alternate-background-color: #f5f5f5;
+    color: #222222;
+    gridline-color: #dddddd;
+    border: 1px solid #cccccc;
+}
+QTableWidget::item {
+    padding: 4px;
+}
+QTableWidget::item:selected {
+    background-color: #0078d4;
+    color: #ffffff;
+}
+QHeaderView::section {
+    background-color: #e8e8e8;
+    color: #222222;
+    padding: 6px;
+    border: 1px solid #cccccc;
+    font-weight: bold;
+}
+QScrollBar:vertical {
+    background-color: #f5f5f5;
+    width: 12px;
+    border: none;
+}
+QScrollBar::handle:vertical {
+    background-color: #cccccc;
+    min-height: 20px;
+    border-radius: 6px;
+}
+QScrollBar::handle:vertical:hover {
+    background-color: #aaaaaa;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+QStatusBar {
+    background-color: #e8e8e8;
+    color: #333333;
+    border-top: 1px solid #cccccc;
+}
+QMenuBar {
+    background-color: #e8e8e8;
+    color: #222222;
+}
+QMenuBar::item:selected {
+    background-color: #d0d0d0;
+}
+QMenu {
+    background-color: #ffffff;
+    color: #222222;
+    border: 1px solid #cccccc;
+}
+QMenu::item:selected {
+    background-color: #0078d4;
+    color: #ffffff;
+}
+QToolTip {
+    background-color: #ffffff;
+    color: #222222;
+    border: 1px solid #cccccc;
+    padding: 4px;
+}
+"""
+
+
+class AboutDialog(QDialog):
+    """Компактное диалоговое окно 'О программе' с табами (v3.1.0)"""
+    def __init__(self, parent=None, version="3.1.0"):
+        super().__init__(parent)
+        self.main_window = parent  # v3.3.12: гарантированная инициализация в начале
+        self.setWindowTitle(self.tr("about_title"))
+        self.resize(550, 450)
+        self.setModal(True)
+        
+        layout = QVBoxLayout(self)
+        tabs = QTabWidget()
+        layout.addWidget(tabs)
+        
+        # --- ТАБ 1: Общее ---
+        tab_general = QWidget()
+        g_layout = QVBoxLayout(tab_general)
+        
+        top_layout = QHBoxLayout()
+        icon_label = QLabel()
+        icon_label.setFixedSize(64, 64)
+        icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icon.ico')
+        if os.path.exists(icon_path):
+            icon_label.setPixmap(QIcon(icon_path).pixmap(64, 64))
+        else:
+            icon_label.setText("🔌")
+            icon_label.setStyleSheet("font-size: 48px;")
+            icon_label.setAlignment(Qt.AlignCenter)
+        top_layout.addWidget(icon_label)
+        
+        info_layout = QVBoxLayout()
+        lbl_title = QLabel(f"<b>UNI-T UT61E+ Data Logger</b><br>v{version}")
+        lbl_title.setStyleSheet("font-size: 16px;")
+        info_layout.addWidget(lbl_title)
+        
+        lbl_author = QLabel(self.tr("about_author"))
+        info_layout.addWidget(lbl_author)
+        
+        lbl_copyright = QLabel(self.tr("about_copyright"))
+        lbl_copyright.setStyleSheet("color: gray; font-size: 11px;")
+        info_layout.addWidget(lbl_copyright)
+        
+        lbl_license = QLabel(self.tr("about_license"))
+        lbl_license.setStyleSheet("color: gray; font-size: 11px;")
+        info_layout.addWidget(lbl_license)
+        
+        top_layout.addLayout(info_layout)
+        top_layout.addStretch()
+        g_layout.addLayout(top_layout)
+        
+        lbl_purpose = QLabel(self.tr("about_purpose"))
+        lbl_purpose.setWordWrap(True)
+        lbl_purpose.setStyleSheet("padding: 10px; background-color: #f0f0f0; border-radius: 5px;")
+        g_layout.addWidget(lbl_purpose)
+        
+        lbl_github = QLabel(f"GitHub: <a href='https://github.com/RudovichBy/ut61e-logger'>https://github.com/RudovichBy/ut61e-logger</a>")
+        lbl_github.setOpenExternalLinks(True)
+        lbl_github.setStyleSheet("padding: 5px;")
+        g_layout.addWidget(lbl_github)
+        
+        tabs.addTab(tab_general, self.tr("about_tab_general"))
+        
+        # --- ТАБ 2: История версий ---
+        tab_changelog = QWidget()
+        c_layout = QVBoxLayout(tab_changelog)
+        
+        changelog_text = QTextBrowser()
+        changelog_text.setOpenExternalLinks(True)
+        changelog_text.setHtml(self._build_changelog_html())
+        c_layout.addWidget(changelog_text)
+        tabs.addTab(tab_changelog, self.tr("about_tab_changelog"))
+        
+        # --- ТАБ 3: Технологии и ссылки ---
+        tab_tech = QWidget()
+        t_layout = QVBoxLayout(tab_tech)
+        
+        lbl_tech_title = QLabel("<b>🛠️ Технологии:</b>")
+        t_layout.addWidget(lbl_tech_title)
+        lbl_tech = QLabel(self.tr("about_tech_list"))
+        lbl_tech.setStyleSheet("padding-left: 10px; color: #555;")
+        t_layout.addWidget(lbl_tech)
+        
+        lbl_hw_title = QLabel("<b>🔌 Поддерживаемое оборудование:</b>")
+        t_layout.addWidget(lbl_hw_title)
+        lbl_hw = QLabel(self.tr("about_hw_list"))
+        lbl_hw.setStyleSheet("padding-left: 10px; color: #555;")
+        t_layout.addWidget(lbl_hw)
+        
+        t_layout.addSpacing(15)
+        
+        btn_updates = QPushButton(self.tr("btn_check_updates"))
+        btn_updates.clicked.connect(lambda: webbrowser.open("https://github.com/RudovichBy/ut61e-logger/releases"))
+        t_layout.addWidget(btn_updates)
+        
+        btn_support = QPushButton(self.tr("btn_support"))
+        btn_support.clicked.connect(lambda: webbrowser.open("https://github.com/RudovichBy/ut61e-logger"))
+        t_layout.addWidget(btn_support)
+        
+        btn_settings = QPushButton(self.tr("btn_open_settings"))
+        btn_settings.clicked.connect(self._open_settings_folder)
+        t_layout.addWidget(btn_settings)
+        
+        t_layout.addStretch()
+        tabs.addTab(tab_tech, self.tr("about_tab_tech"))
+        
+        btn_ok = QPushButton("OK")
+        btn_ok.clicked.connect(self.accept)
+        btn_ok.setMinimumWidth(100)
+        
+        btn_layout = QHBoxLayout()
+        btn_layout.addStretch()
+        btn_layout.addWidget(btn_ok)
+        layout.addLayout(btn_layout)
+
+    def _open_settings_folder(self):
+        """Открывает папку/реестр, где хранятся настройки QSettings"""
+        try:
+            if platform.system() == "Windows":
+                import winreg
+                key_path = r"Software\UT61E\UT61E_Logger"
+                try:
+                    winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path)
+                    webbrowser.open("regedit")
+                except FileNotFoundError:
+                    QMessageBox.information(self, "Настройки", "Настройки хранятся в реестре Windows (HKEY_CURRENT_USER\\Software\\UT61E\\UT61E_Logger). Отдельной папки нет.")
+            else:
+                config_dir = os.path.expanduser("~/.config/UT61E")
+                if os.path.exists(config_dir):
+                    if platform.system() == "Darwin":
+                        subprocess.run(["open", config_dir])
+                    else:
+                        subprocess.run(["xdg-open", config_dir])
+                else:
+                    QMessageBox.information(self, "Настройки", f"Папка настроек ещё не создана. Она появится по адресу: {config_dir}")
+        except Exception as e:
+            QMessageBox.warning(self, "Ошибка", f"Не удалось открыть настройки: {e}")
+
+
+    def _build_changelog_html(self):
+        """Строит HTML-содержимое вкладки истории версий из CHANGELOG.md (v3.3.6)"""
+        import re  # v3.3.7: локальный импорт для надёжности
+        style = """
+        <style>
+            h3 { color: #2980b9; margin-bottom: 5px; }
+            .ver { font-weight: bold; color: #27ae60; }
+            .date { color: #7f8c8d; font-size: 0.9em; }
+            ul { margin-top: 5px; margin-bottom: 15px; }
+            hr { border: 0; border-top: 1px solid #eee; margin: 10px 0; }
+            .desc { font-style: italic; color: #666; margin-bottom: 10px; }
+        </style>
+        """
+        
+        # Загружаем описание программы
+        description = self.tr('about_purpose')
+        
+        # Загружаем CHANGELOG.md
+        # v3.3.11: Выбор файла истории версий в зависимости от языка
+        lang = 'ru'
+        if getattr(self, 'main_window', None) is not None:
+            if hasattr(self.main_window, 'i18n') and hasattr(self.main_window.i18n, 'current_lang'):
+                lang = self.main_window.i18n.current_lang
+            elif hasattr(self.main_window, 'current_language'):
+                lang = getattr(self.main_window, 'current_language', 'ru')
+        
+        changelog_filename = 'CHANGELOG_EN.md' if lang == 'en' else 'CHANGELOG.md'
+        changelog_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), changelog_filename)
+        if not os.path.exists(changelog_path):
+            changelog_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'CHANGELOG.md')
+        changelog_content = ""
+        if os.path.exists(changelog_path):
+            with open(changelog_path, 'r', encoding='utf-8') as f:
+                changelog_content = f.read()
+        
+        html_parts = [style]
+        
+        # Добавляем описание
+        html_parts.append('<div class="desc">' + description + '</div>')
+        html_parts.append('<hr>')
+        
+        # Парсим CHANGELOG.md
+        if changelog_content:
+            # Разбиваем по версиям
+            version_pattern = r'## \[(\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})\n\n(.*?)(?=## \[|\Z)'
+            versions = re.findall(version_pattern, changelog_content, re.DOTALL)
+            
+            for ver, date, content_text in versions:
+                # v3.3.8: только мажорные и минорные версии (X.Y.0)
+                parts = ver.split('.')
+                if len(parts) == 3 and parts[2] != '0':
+                    continue
+                # Форматируем содержимое версии
+                lines = content_text.strip().split('\n')
+                items_html = ""
+                for line in lines:
+                    line = line.strip()
+                    if line.startswith('- '):
+                        line = line[2:]
+                    if line:
+                        items_html += '<li>' + line + '</li>'
+                
+                if items_html:
+                    html_parts.append('<h3><span class="ver">[' + ver + ']</span> <span class="date">- ' + date + '</span></h3>')
+                    html_parts.append('<ul>' + items_html + '</ul>')
+                    html_parts.append('<hr>')
+        
+        return '\n'.join(html_parts)
+
+    def tr(self, text):
+        """Локализация для диалога"""
+        if hasattr(self.parent(), 'i18n'):
+            return self.parent().i18n.tr(text)
+        return text
+
+
+
+
+class FloatingWindow(QWidget):
+    """Плавающее окно с показаниями мультиметра (v3.2.2)"""
+
+    def __init__(self, parent=None):
+        super().__init__(None)
+        self.main_window = parent
+        self._drag_pos = None
+        self._collapsed = False
+        self._always_on_top = True
+        self._opacity = 0.95
+        self._dark_theme = True
+        self._base_color = "#ffffff"
+
+        self.setWindowTitle("UT61E+")
+        self.setWindowFlags(Qt.Window | Qt.CustomizeWindowHint | Qt.WindowStaysOnTopHint)
+        self.setFixedSize(280, 180)
+
+        icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icon.ico')
+        if os.path.exists(icon_path):
+            self.setWindowIcon(QIcon(icon_path))
+
+        self._init_ui()
+        self._load_settings()
+        self._apply_theme()
+
+        # Таймер обновления - не зависит от вызовов из MainWindow
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self.refresh)
+        self._timer.start(200)
+
+    # ---------------- UI ----------------
+    def _init_ui(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(8, 6, 8, 8)
+        root.setSpacing(4)
+
+        header = QHBoxLayout()
+        header.setSpacing(4)
+
+        self.lbl_status = QLabel("🔴")
+        self.lbl_status.setStyleSheet("font-size: 13px; border: none;")
+        header.addWidget(self.lbl_status)
+
+        # Компактное значение для свёрнутого режима
+        self.lbl_compact = QLabel("---")
+        self.lbl_compact.setStyleSheet("font-size: 18px; font-weight: bold; border: none;")
+        self.lbl_compact.hide()
+        header.addWidget(self.lbl_compact)
+
+        header.addStretch()
+
+        self.btn_pin = QPushButton("📌")
+        self.btn_collapse = QPushButton("─")
+        self.btn_close = QPushButton("✕")
+        for btn, tip, slot in (
+            (self.btn_pin, "floating_unpin", self._toggle_pin),
+            (self.btn_collapse, "floating_collapse", self._toggle_collapse),
+            (self.btn_close, "floating_close", self.close),
+        ):
+            btn.setFixedSize(24, 24)
+            btn.setToolTip(self.tr(tip))
+            btn.clicked.connect(slot)
+            btn.setStyleSheet("QPushButton { border: none; font-size: 14px; }")
+            header.addWidget(btn)
+
+        root.addLayout(header)
+
+        self.content_widget = QWidget()
+        self.content_widget.setStyleSheet("border: none;")
+        body = QVBoxLayout(self.content_widget)
+        body.setContentsMargins(0, 4, 0, 0)
+        body.setSpacing(2)
+
+        self.lbl_value = QLabel("---")
+        self.lbl_value.setAlignment(Qt.AlignCenter)
+        self.lbl_value.setStyleSheet("font-size: 34px; font-weight: bold; border: none;")
+        body.addWidget(self.lbl_value)
+
+        self.lbl_mode = QLabel("---")
+        self.lbl_mode.setAlignment(Qt.AlignCenter)
+        self.lbl_mode.setStyleSheet("font-size: 13px; border: none;")
+        body.addWidget(self.lbl_mode)
+
+        stats = QHBoxLayout()
+        self.lbl_min = QLabel("Min: ---")
+        self.lbl_max = QLabel("Max: ---")
+        for w in (self.lbl_min, self.lbl_max):
+            w.setStyleSheet("font-size: 11px; border: none;")
+        stats.addWidget(self.lbl_min)
+        stats.addStretch()
+        stats.addWidget(self.lbl_max)
+        body.addLayout(stats)
+
+        root.addWidget(self.content_widget)
+
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._show_context_menu)
+
+    # ---------------- Тема ----------------
+    def _apply_theme(self):
+        """Применяет тему к плавающему окну и всем его виджетам (v3.3.4)"""
+        if self._dark_theme:
+            bg, fg, border, sub = "#2b2b2b", "#e0e0e0", "#555555", "#aaaaaa"
+            btn_hover = "rgba(255, 255, 255, 30)"
+        else:
+            bg, fg, border, sub = "#f5f5f5", "#222222", "#cccccc", "#555555"
+            btn_hover = "rgba(0, 0, 0, 20)"
+        
+        self._base_color = fg
+        self._sub_color = sub
+        
+        # Применяем стиль ко всему окну и всем дочерним виджетам
+        self.setStyleSheet(
+            f"""
+            QWidget {{
+                background-color: {bg};
+                color: {fg};
+            }}
+            QLabel {{
+                background-color: transparent;
+                color: {fg};
+            }}
+            QPushButton {{
+                background-color: transparent;
+                color: {fg};
+                border: none;
+                font-size: 14px;
+                padding: 2px;
+                border-radius: 3px;
+            }}
+            QPushButton:hover {{
+                background-color: {btn_hover};
+            }}
+            QPushButton:pressed {{
+                background-color: {btn_hover};
+            }}
+            QFrame {{
+                color: {border};
+            }}
+            """
+        )
+        
+        # Принудительно обновляем стили всех виджетов
+        self.update()
+        for widget in self.findChildren(QWidget):
+            widget.setStyleSheet("")  # Сбрасываем индивидуальные стили
+            widget.update()
+        
+        # Обновляем цвета специфичных элементов
+        self.lbl_mode.setStyleSheet(f"font-size: 13px; border: none; color: {sub};")
+        self.lbl_min.setStyleSheet(f"font-size: 11px; border: none; color: {sub};")
+        self.lbl_max.setStyleSheet(f"font-size: 11px; border: none; color: {sub};")
+        self.lbl_compact.setStyleSheet(f"font-size: 18px; font-weight: bold; border: none; color: {fg};")
+        
+        # Обновляем цвет значения (сохраняем индикацию КЗ/OL)
+        self._paint_value(self.lbl_value.text(), self._current_state)
+
+    def _load_settings(self):
+        s = QSettings('UT61E', 'UT61E_Logger')
+        geo = s.value('floating_window_geometry')
+        if geo:
+            self.restoreGeometry(geo)
+        self._always_on_top = s.value('floating_window_always_on_top', True, type=bool)
+        self._opacity = s.value('floating_window_opacity', 0.95, type=float)
+        self._dark_theme = s.value('floating_window_dark_theme', True, type=bool)
+        self._collapsed = s.value('floating_window_collapsed', False, type=bool)
+        self.setWindowOpacity(self._opacity)
+        self._apply_pin_flag()
+        if self._collapsed:
+            self._do_collapse()
+
+    def _save_settings(self):
+        s = QSettings('UT61E', 'UT61E_Logger')
+        s.setValue('floating_window_geometry', self.saveGeometry())
+        s.setValue('floating_window_always_on_top', self._always_on_top)
+        s.setValue('floating_window_opacity', self._opacity)
+        s.setValue('floating_window_dark_theme', self._dark_theme)
+        s.setValue('floating_window_collapsed', self._collapsed)
+
+    # ---------------- Закрепление ----------------
+    def _toggle_pin(self):
+        self._always_on_top = not self._always_on_top
+        self._apply_pin_flag()
+        self._save_settings()
+
+    def _apply_pin_flag(self):
+        """Корректная смена флага без потери видимости окна"""
+        was_visible = self.isVisible()
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, self._always_on_top)
+        self.btn_pin.setText("📌" if self._always_on_top else "📍")
+        self.btn_pin.setToolTip(self.tr("floating_unpin" if self._always_on_top else "floating_pin"))
+        if was_visible:
+            self.show()
+            if self._always_on_top:
+                self.raise_()
+                self.activateWindow()
+
+    # ---------------- Сворачивание ----------------
+    def _toggle_collapse(self):
+        self._collapsed = not self._collapsed
+        if self._collapsed:
+            self._do_collapse()
+        else:
+            self._do_expand()
+        self._save_settings()
+
+    def _do_collapse(self):
+        self.content_widget.hide()
+        self.lbl_compact.show()
+        self.setFixedSize(280, 44)
+        self.btn_collapse.setText("□")
+        self.btn_collapse.setToolTip(self.tr("floating_expand"))
+
+    def _do_expand(self):
+        self.content_widget.show()
+        self.lbl_compact.hide()
+        self.setFixedSize(280, 180)
+        self.btn_collapse.setText("─")
+        self.btn_collapse.setToolTip(self.tr("floating_collapse"))
+
+    # ---------------- Контекстное меню ----------------
+    def _show_context_menu(self, pos):
+        from PyQt5.QtWidgets import QMenu, QAction, QActionGroup
+        menu = QMenu(self)
+
+        m_op = menu.addMenu(self.tr("floating_opacity"))
+        grp = QActionGroup(self)
+        for val, label in ((1.0, "100%"), (0.9, "90%"), (0.75, "75%"), (0.5, "50%")):
+            a = QAction(label, self, checkable=True)
+            a.setChecked(abs(self._opacity - val) < 0.01)
+            a.triggered.connect(lambda _c, v=val: self._set_opacity(v))
+            grp.addAction(a)
+            m_op.addAction(a)
+
+        m_th = menu.addMenu(self.tr("floating_theme"))
+        grp2 = QActionGroup(self)
+        for dark, key in ((False, "floating_theme_light"), (True, "floating_theme_dark")):
+            a = QAction(self.tr(key), self, checkable=True)
+            a.setChecked(self._dark_theme == dark)
+            a.triggered.connect(lambda _c, d=dark: self._set_theme(d))
+            grp2.addAction(a)
+            m_th.addAction(a)
+
+        menu.addSeparator()
+        a_pin = QAction(self.tr("floating_unpin" if self._always_on_top else "floating_pin"), self)
+        a_pin.triggered.connect(self._toggle_pin)
+        menu.addAction(a_pin)
+
+        menu.exec_(self.mapToGlobal(pos))
+
+    def _set_opacity(self, value):
+        self._opacity = value
+        self.setWindowOpacity(value)
+        self._save_settings()
+
+    def _set_theme(self, dark):
+        self._dark_theme = dark
+        self._apply_theme()
+        self._save_settings()
+
+    # ---------------- Данные ----------------
+    _current_state = "normal"
+
+    def _paint_value(self, text, state):
+        self._current_state = state
+        color = {"sc": "#ff4444", "ol": "#ffaa00"}.get(state, self._base_color)
+        self.lbl_value.setStyleSheet(
+            "font-size: 34px; font-weight: bold; border: none; color: %s;" % color)
+        self.lbl_compact.setStyleSheet(
+            "font-size: 18px; font-weight: bold; border: none; color: %s;" % color)
+        self.lbl_value.setText(text)
+        self.lbl_compact.setText(text)
+
+    def refresh(self):
+        """Читает данные напрямую из главного окна (надёжно, без атрибутов драйвера)"""
+        mw = self.main_window
+        if mw is None:
+            return
+
+        value, mode, mn, mx, state, connected = "---", "---", "---", "---", "normal", False
+        try:
+            if hasattr(mw, 'value_label') and mw.value_label is not None:
+                value = mw.value_label.text() or "---"
+            if hasattr(mw, 'mode_label') and mw.mode_label is not None:
+                mode = mw.mode_label.text() or "---"
+
+            # Статистика из подписи главного окна, если есть
+            for attr in ('stats_label', 'label_stats'):
+                if hasattr(mw, attr):
+                    txt = getattr(mw, attr).text()
+                    if txt:
+                        mode = mode + "   " + txt
+                    break
+
+            mn = self._fmt(getattr(mw, 'current_min', None))
+            mx = self._fmt(getattr(mw, 'current_max', None))
+
+            # Состояние: цвет главной подписи уже отражает КЗ
+            if value.strip().upper() == "OL":
+                state = "ol"
+            elif hasattr(mw, 'value_label'):
+                style = mw.value_label.styleSheet().lower()
+                if ('#ff' in style and '000' in style) or 'red' in style:
+                    state = "sc"
+
+            connected = bool(self._driver_connected(mw))
+        except Exception:
+            pass
+
+        self.lbl_status.setText("🟢" if connected else "🔴")
+        self._paint_value(value, state)
+        self.lbl_mode.setText(mode)
+        self.lbl_min.setText("Min: %s" % mn)
+        self.lbl_max.setText("Max: %s" % mx)
+
+    @staticmethod
+    def _fmt(v):
+        try:
+            if v is None:
+                return "---"
+            return "%.4g" % float(v)
+        except Exception:
+            return "---"
+
+    @staticmethod
+    def _driver_connected(mw):
+        """Безопасное определение подключения для любого драйвера"""
+        drv = getattr(mw, 'driver', None)
+        if drv is None:
+            return False
+        for attr in ('is_connected', 'connected', '_connected', 'is_open', 'opened'):
+            if hasattr(drv, attr):
+                val = getattr(drv, attr)
+                try:
+                    return bool(val() if callable(val) else val)
+                except Exception:
+                    pass
+        for attr in ('device', 'dev', 'handle', '_dev'):
+            if hasattr(drv, attr) and getattr(drv, attr) is not None:
+                return True
+        return True  # драйвер создан - считаем подключённым
+
+    # ---------------- Копирование ----------------
+    def _copy_value(self):
+        from PyQt5.QtWidgets import QApplication
+        text = self.lbl_value.text()
+        if text and text != "---":
+            QApplication.clipboard().setText(text)
+            old = self.lbl_value.styleSheet()
+            self.lbl_value.setStyleSheet(old + " color: #00cc66;")
+            QTimer.singleShot(250, lambda: self.lbl_value.setStyleSheet(old))
+
+    def mouseDoubleClickEvent(self, event):
+        self._copy_value()
+        event.accept()
+
+    # ---------------- Перетаскивание ----------------
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._drag_pos = event.globalPos() - self.frameGeometry().topLeft()
+            event.accept()
+
+    def mouseMoveEvent(self, event):
+        if event.buttons() == Qt.LeftButton and self._drag_pos is not None:
+            self.move(event.globalPos() - self._drag_pos)
+            event.accept()
+
+    def mouseReleaseEvent(self, event):
+        self._drag_pos = None
+        self._save_settings()
+
+    def tr(self, text):
+        if self.main_window is not None and hasattr(self.main_window, 'i18n'):
+            return self.main_window.i18n.tr(text)
+        return text
+
+
+    def force_close(self):
+        """Полное закрытие окна (в обход event.ignore() в closeEvent)"""
+        self._save_settings()
+        self._timer.stop()
+        super().close()
+
+    def closeEvent(self, event):
+        self._save_settings()
+        self.hide()
+        event.ignore()
+
 
 
 class MainWindow(QMainWindow):
@@ -31,7 +974,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '2.3.14'
+        self.VERSION = '3.3.12'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []
@@ -82,6 +1025,7 @@ class MainWindow(QMainWindow):
 
         self.init_ui()
         self.load_settings()  # Загрузка настроек после init_ui
+        self.apply_theme(self._dark_theme)  # v3.3.0: применение темы
         self.retranslate_ui()  # Обновление интерфейса с учётом загруженного языка
 
         self.update_timer = QTimer()
@@ -160,6 +1104,8 @@ class MainWindow(QMainWindow):
         self.btn_lang.clicked.connect(self.toggle_language)
         control_layout.addWidget(self.btn_lang)
         control_layout.addWidget(self.chk_tooltips)
+        
+
         self.btn_connect = QPushButton(self.i18n.tr('connect'))
         self.btn_connect.clicked.connect(self.toggle_connection)
         control_layout.addWidget(self.btn_connect)
@@ -171,6 +1117,48 @@ class MainWindow(QMainWindow):
         self.btn_clear = QPushButton(self.i18n.tr('clear'))
         self.btn_clear.clicked.connect(self.clear_data)
         control_layout.addWidget(self.btn_clear)
+        
+        # === Кнопка "О программе" (v3.1.2) — в конце панели ===
+        self.btn_about = QPushButton(self.i18n.tr('btn_about'))
+        self.btn_about.clicked.connect(self.show_about_dialog)
+        self.btn_about.setStyleSheet('padding: 5px 10px;')
+        control_layout.addWidget(self.btn_about)
+
+        
+
+        # === Кнопка "Плавающее окно" (v3.2.0) ===
+
+        self.btn_floating = QPushButton(self.i18n.tr('btn_floating'))
+
+        self.btn_floating.clicked.connect(self.toggle_floating_window)
+
+        self.btn_floating.setStyleSheet('padding: 5px 10px;')
+
+        control_layout.addWidget(self.btn_floating)
+
+
+        
+
+
+        # === Кнопка переключения темы (v3.3.0) ===
+
+
+        self.btn_theme = QPushButton(self.i18n.tr('theme_dark'))
+
+
+        self.btn_theme.clicked.connect(self.toggle_theme)
+
+
+        self.btn_theme.setStyleSheet('padding: 5px 10px;')
+
+
+        control_layout.addWidget(self.btn_theme)
+
+
+        # =============================================
+
+        # =============================================
+        # ====================================================
         layout.addLayout(control_layout)
 
         # ===== Большой дисплей =====
@@ -1176,10 +2164,30 @@ class MainWindow(QMainWindow):
 
     # ===== Язык =====
     def toggle_language(self):
-        self.i18n.toggle()
+        """Переключает язык интерфейса между русским и английским (v2.3.18)"""
+        # v2.3.18: Полная перезапись метода для надёжного переключения языка
+        
+        # Переключаем текущий язык
+        if self.current_language == 'ru':
+            self.current_language = 'en'
+        else:
+            self.current_language = 'ru'
+        
+        # Обновляем объект i18n
+        self.i18n.set_language(self.current_language)
+        
+        # Переводим интерфейс
         self.retranslate_ui()
+        
+        # Отладка
+        print(f"[DEBUG] Язык переключён на: {self.current_language}")
 
     def retranslate_ui(self):
+        # v2.3.17: Синхронизация i18n с текущим языком ПЕРЕД переводом
+        # Это гарантирует, что self.i18n.tr() возвращает текст на правильном языке
+        if hasattr(self, "current_language"):
+            self.i18n.set_language(self.current_language)
+
         self.setWindowTitle(f'{self.i18n.tr("app_title")} v{self.VERSION}')
         if self.driver is None:
             self.status_label.setText(self.i18n.tr('disconnected'))
@@ -1268,6 +2276,18 @@ class MainWindow(QMainWindow):
             self.chk_tooltips.setText(self.i18n.tr('tooltips'))
             self.chk_tooltips.setToolTip(self.i18n.tr('tip_toggle_tooltips'))
 
+        # v3.1.2: Обновление кнопки "О программе" при смене языка
+        if hasattr(self, "btn_about"):
+            self.btn_about.setText(self.i18n.tr("btn_about"))
+        if hasattr(self, "btn_floating"):
+            self.btn_floating.setText(self.i18n.tr("btn_floating"))
+
+        # v3.3.3: Обновление кнопки темы при смене языка
+        if hasattr(self, "btn_theme"):
+            self.btn_theme.setText(
+                self.i18n.tr("theme_light") if self._dark_theme else self.i18n.tr("theme_dark")
+            )
+
     def update_flags_retranslate(self):
         if not self.measurements:
             return
@@ -1321,6 +2341,9 @@ class MainWindow(QMainWindow):
 
     def load_settings(self):
         """Загружает настройки из QSettings"""
+        # v3.3.0: Загрузка темы
+        self._dark_theme = QSettings("UT61E", "UT61E_Logger").value("dark_theme", True, type=bool)
+
         settings = QSettings('UT61E', 'UT61E_Logger')
         
         # Язык
@@ -1382,6 +2405,7 @@ class MainWindow(QMainWindow):
         
         # Последняя директория для экспорта
         self.last_export_dir = settings.value('last_export_dir', '')
+        self.floating_window = None  # v3.2.0: плавающее окно
         
         # Размер и позиция окна
         geometry = settings.value('window_geometry')
@@ -1392,6 +2416,7 @@ class MainWindow(QMainWindow):
 
     def save_settings(self):
         """Сохраняет настройки в QSettings"""
+        print(f"[DEBUG] Сохраняется язык: {self.current_language}")
         settings = QSettings('UT61E', 'UT61E_Logger')
         
         # Язык
@@ -1435,10 +2460,121 @@ class MainWindow(QMainWindow):
         settings.sync()  # Принудительная запись на диск
         print(f"[DEBUG] Настройки сохранены")
 
+
+    def toggle_floating_window(self):
+        """Показать/скрыть плавающее окно (v3.2.2)"""
+        if not hasattr(self, 'floating_window'):
+            self.floating_window = None
+        if self.floating_window is None:
+            self.floating_window = FloatingWindow(self)
+        if self.floating_window.isVisible():
+            self.floating_window.hide()
+        else:
+            self.floating_window.show()
+            self.floating_window.raise_()
+            self.floating_window.refresh()
+
+
+    def _update_floating_window(self):
+        """Обновление плавающего окна (v3.2.2, безопасное)"""
+        fw = getattr(self, 'floating_window', None)
+        if fw is not None and fw.isVisible():
+            fw.refresh()
+
+
+    def show_about_dialog(self):
+        """Открывает диалоговое окно 'О программе' (v3.1.0)"""
+        dialog = AboutDialog(self, self.VERSION)
+        dialog.exec_()
+
+
+    def apply_theme(self, dark: bool):
+        """Применяет тему ко всему приложению (v3.3.0)"""
+        from PyQt5.QtWidgets import QApplication
+        app = QApplication.instance()
+        if app is None:
+            return
+        
+        self._dark_theme = dark
+        
+        if dark:
+            app.setStyleSheet(DARK_THEME_QSS)
+            # График pyqtgraph — тёмная тема
+            try:
+                import pyqtgraph as pg
+                # v3.3.2: График всегда тёмный для лучшей читаемости
+                pg.setConfigOption('background', '#2b2b2b')  # v3.3.3: всегда тёмный
+                pg.setConfigOption('foreground', '#e0e0e0')  # v3.3.3: всегда светлый
+                if hasattr(self, 'plot_widget') and self.plot_widget is not None:
+                    self.plot_widget.setBackground('#2b2b2b')  # v3.3.3: всегда тёмный
+                    if hasattr(self.plot_widget, 'getPlotItem'):
+                        plot_item = self.plot_widget.getPlotItem()
+                        if plot_item is not None:
+                            plot_item.getAxis('bottom').setPen('#e0e0e0')  # v3.3.3: всегда светлый
+                            plot_item.getAxis('left').setPen('#e0e0e0')  # v3.3.3: всегда светлый
+                            plot_item.getAxis('bottom').setTextPen('#e0e0e0')  # v3.3.3: всегда светлый
+                            plot_item.getAxis('left').setTextPen('#e0e0e0')  # v3.3.3: всегда светлый
+            except Exception as e:
+                print(f"[DEBUG] Ошибка применения темы к графику: {e}")
+        else:
+            app.setStyleSheet(LIGHT_THEME_QSS)
+            try:
+                import pyqtgraph as pg
+                pg.setConfigOption('background', '#2b2b2b')  # v3.3.3: всегда тёмный
+                pg.setConfigOption('foreground', '#e0e0e0')  # v3.3.3: всегда светлый
+                if hasattr(self, 'plot_widget') and self.plot_widget is not None:
+                    self.plot_widget.setBackground('#2b2b2b')  # v3.3.3: всегда тёмный
+                    if hasattr(self.plot_widget, 'getPlotItem'):
+                        plot_item = self.plot_widget.getPlotItem()
+                        if plot_item is not None:
+                            plot_item.getAxis('bottom').setPen('#e0e0e0')  # v3.3.3: всегда светлый
+                            plot_item.getAxis('left').setPen('#e0e0e0')  # v3.3.3: всегда светлый
+                            plot_item.getAxis('bottom').setTextPen('#e0e0e0')  # v3.3.3: всегда светлый
+                            plot_item.getAxis('left').setTextPen('#e0e0e0')  # v3.3.3: всегда светлый
+            except Exception as e:
+                print(f"[DEBUG] Ошибка применения темы к графику: {e}")
+        
+        # Обновляем кнопку темы
+        if hasattr(self, 'btn_theme'):
+            self.btn_theme.setText(
+                self.i18n.tr('theme_light') if dark else self.i18n.tr('theme_dark')
+            )
+        
+        # Синхронизируем с плавающим окном
+        if hasattr(self, 'floating_window') and self.floating_window is not None:
+            try:
+                self.floating_window._set_theme(dark)
+            except Exception:
+                pass
+        
+        # Сохраняем выбор
+        settings = QSettings('UT61E', 'UT61E_Logger')
+        settings.setValue('dark_theme', dark)
+        
+        print(f"[DEBUG] Тема применена: {'тёмная' if dark else 'светлая'}")
+    
+    def toggle_theme(self):
+        """Переключает тему (v3.3.0)"""
+        current = getattr(self, '_dark_theme', True)
+        self.apply_theme(not current)
+
     def closeEvent(self, event):
-        self.save_settings()  # Сохраняем настройки перед закрытием
-        if self.driver:
-            self.driver.disconnect()
-        if self.log_file:
-            self.log_file.close()
+        """Закрытие главного окна с сохранением настроек и закрытием плавающего окна (v3.2.3)"""
+        # Закрываем плавающее окно, если оно открыто
+        if hasattr(self, 'floating_window') and self.floating_window is not None:
+            try:
+                self.floating_window.force_close()
+            except Exception as e:
+                print(f"[DEBUG] Ошибка закрытия плавающего окна: {e}")
+        
+        # Сохраняем настройки
+        self.save_settings()
+        
+        # Отключаем драйвер
+        if hasattr(self, 'driver') and self.driver is not None:
+            try:
+                self.driver.disconnect()
+            except Exception:
+                pass
+        
         event.accept()

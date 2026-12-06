@@ -38,7 +38,7 @@ pyinstaller ^
   --clean ^
   --onefile ^
   --windowed ^
-  --name "UT61E_Logger_v2.3.14" ^
+  --name "UT61E_Logger_v3.0.0" ^
   --icon "icon.ico" ^
   --add-data "icon.ico;." ^
   --hidden-import=hid ^
@@ -66,7 +66,7 @@ pyinstaller ^
 После завершения сборки (2-5 минут) файл будет здесь:
 
 ```
-dist\UT61E_Logger_v2.3.14.exe
+dist\UT61E_Logger_v3.0.0.exe
 ```
 
 ---
@@ -105,7 +105,7 @@ exe = EXE(
 ### Через команду:
 
 ```cmd
-pyinstaller --onefile --windowed --name "UT61E_Logger_v2.3.14" --icon=icon.ico --add-data "icon.ico;." main.py
+pyinstaller --onefile --windowed --name "UT61E_Logger_v3.0.0" --icon=icon.ico --add-data "icon.ico;." main.py
 ```
 
 ---
@@ -195,7 +195,7 @@ del *.spec.bak
 ## 🎯 Итоговая команда для финальной сборки
 
 ```cmd
-pyinstaller --noconfirm --clean --onefile --windowed --name "UT61E_Logger_v2.3.14" --icon "icon.ico" --add-data "icon.ico;." --hidden-import=hid --hidden-import=openpyxl --hidden-import=pyqtgraph main.py
+pyinstaller --noconfirm --clean --onefile --windowed --name "UT61E_Logger_v3.0.0" --icon "icon.ico" --add-data "icon.ico;." --hidden-import=hid --hidden-import=openpyxl --hidden-import=pyqtgraph main.py
 ```
 
-Результат: `dist\UT61E_Logger_v2.3.14.exe`
+Результат: `dist\UT61E_Logger_v3.0.0.exe`
