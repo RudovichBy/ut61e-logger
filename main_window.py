@@ -671,7 +671,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '3.4.0'
+        self.VERSION = '3.4.6'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []
@@ -1449,8 +1449,15 @@ class MainWindow(QMainWindow):
         self.refresh_table()
 
     def refresh_table(self):
-        '''Обновляет отображение таблицы'''
-        self.sync_comments_from_table()
+        print(f"[DEBUG] refresh_table() вызван. Записей: {len(self.table_records)}")
+        
+        # ВАЖНО: сначала синхронизируем комментарии из таблицы (пока она не очищена)
+        # sync_comments_from_table() вызывается в delete_selected_records() ДО удаления
+        
+        # Теперь очищаем таблицу
+        self.table.setRowCount(0)
+        
+        # Перерисовываем таблицу
         self.table.setRowCount(len(self.table_records))
         for i, rec in enumerate(self.table_records):
             self.table.setItem(i, self.COL_NUM, QTableWidgetItem(str(rec['num'])))
@@ -1472,18 +1479,39 @@ class MainWindow(QMainWindow):
         # Прокручиваем к последней строке
         if self.table_records:
             self.table.scrollToBottom()
-
     def delete_selected_records(self):
-        '''Удаляет выбранные строки'''
-        self.active_record_index = None
-        self.recorded_for_segment = False
-        rows = sorted(set(idx.row() for idx in self.table.selectedIndexes()), reverse=True)
+        '''Удаляет выбранные строки (v3.4.5)'''
+        # ВАЖНО: сначала синхронизируем комментарии из таблицы,
+        # пока таблица ещё соответствует table_records по индексам
+        self.sync_comments_from_table()
+        
+        # Получаем выбранные строки
+        selected = self.table.selectionModel().selectedRows()
+        
+        if not selected:
+            print("[DEBUG] Нет выбранных строк")
+            return
+        
+        rows = sorted(set(idx.row() for idx in selected), reverse=True)
+        print(f"[DEBUG] Удаляем строки (индексы): {rows}")
+        print(f"[DEBUG] Записей до: {len(self.table_records)}")
+        
         for row in rows:
-            if row < len(self.table_records):
-                self.table_records.pop(row)
+            if 0 <= row < len(self.table_records):
+                rec = self.table_records.pop(row)
+                print(f"[DEBUG] Удалена запись индекса {row}: num={rec.get('num')}, comment='{rec.get('comment')}'")
+        
         # Перенумерация
         for i, rec in enumerate(self.table_records):
             rec['num'] = i + 1
+        
+        self.active_record_index = None
+        self.recorded_for_segment = False
+        
+        print(f"[DEBUG] Записей после: {len(self.table_records)}")
+        
+        # Очищаем и перерисовываем таблицу
+        self.table.setRowCount(0)
         self.refresh_table()
 
     def clear_table(self):
