@@ -5,6 +5,33 @@ All significant changes to the project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/en/).
 
+## [3.5.0] - 2026-12-07
+
+### 🎯 Stable Release
+
+Final version with a full feature set and all fixes included.
+
+### ✨ Key Features
+- **Floating window** displaying multimeter readings, overlaying other applications
+- **Dark/light theme toggle** for the entire application
+- **"About" window** featuring tabs and a guide sourced from `CHANGELOG.md`
+- **Real-time graphing** (~3 Hz)
+- **Data logging table** with automatic entry creation upon probe contact
+- **Noise detector** for signal filtering during voltage measurements
+- **Short-circuit highlighting** (in red) during continuity and diode testing
+- **Tooltips** for all interface elements
+- **Automatic settings save**
+- **Bilingual interface** (Russian/English)
+- **Data export** in CSV and XLSX (Excel) formats
+
+### 🔧 Fixes
+- Fixed record deletion in the data table (now deletes selected rows)
+- Resolved an issue where comments were lost when deleting a record
+- Fixed the rendering of checkbox icons and spin-box arrows
+- Fixed translation issues in the "About" window when changing the language
+- Fixed an issue where the floating window would not close when the main application was closed
+- **Improved tooltip management at startup** — tooltips are now correctly disabled by default
+
 ## [3.4.0] - 2026-12-07
 
 ### 🎯 First Stable Release
