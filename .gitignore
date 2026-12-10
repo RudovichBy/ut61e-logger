@@ -78,3 +78,6 @@ build.py
 # Patch scripts
 patch/
 bak/
+
+# Development changelog (optional)
+# CHANGELOG_DEV.md
