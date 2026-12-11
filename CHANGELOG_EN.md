@@ -1,5 +1,12 @@
 # Changelog / Changelog
 
+## [3.5.1] - 2026-12-07
+
+### 🔧 Fixed
+- **Table export**: CSV and XLSX files now respect column visibility checkboxes
+- Min, Max, and Comment columns are included in export only if corresponding checkboxes are enabled
+- Fixed `export_table_csv()` and `export_table_xlsx()` methods
+
 All significant changes to the project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),

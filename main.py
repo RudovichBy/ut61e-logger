@@ -17,7 +17,7 @@ def main():
     else:
         print(f"[DEBUG] Иконка не найдена: {icon_path}")
     app.setApplicationName('UT61E+ Data Logger')
-    app.setApplicationVersion('3.5.0')
+    app.setApplicationVersion('3.5.1')
     app.setStyle('Fusion')
     window = MainWindow()
     window.show()

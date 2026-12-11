@@ -671,7 +671,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '3.5.0'
+        self.VERSION = '3.5.1'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []
@@ -1545,21 +1545,32 @@ class MainWindow(QMainWindow):
             return
         try:
             self.sync_comments_from_table()
+            
+            # v3.5.1-alpha.1: Формируем заголовки и данные с учётом видимости колонок
+            headers = ['#', 'Value', 'Unit']
+            if hasattr(self, 'chk_col_min') and self.chk_col_min.isChecked():
+                headers.append('Min')
+            if hasattr(self, 'chk_col_max') and self.chk_col_max.isChecked():
+                headers.append('Max')
+            if hasattr(self, 'chk_col_comment') and self.chk_col_comment.isChecked():
+                headers.append('Comment')
+            
             with open(filepath, 'w', newline='', encoding='utf-8-sig') as f:
                 writer = csv.writer(f, delimiter=';')
-                writer.writerow(['#', 'Value', 'Unit', 'Min', 'Max', 'Comment'])
+                writer.writerow(headers)
                 for rec in self.table_records:
-                    writer.writerow([
-                        rec['num'],
-                        rec['value'],
-                        rec['unit'],
-                        f"{rec['min']:.4f}" if rec['min'] is not None else '',
-                        f"{rec['max']:.4f}" if rec['max'] is not None else '',
-                        rec['comment']
-                    ])
+                    row = [rec['num'], rec['value'], rec['unit']]
+                    if hasattr(self, 'chk_col_min') and self.chk_col_min.isChecked():
+                        row.append(f"{rec['min']:.4f}" if rec['min'] is not None else '')
+                    if hasattr(self, 'chk_col_max') and self.chk_col_max.isChecked():
+                        row.append(f"{rec['max']:.4f}" if rec['max'] is not None else '')
+                    if hasattr(self, 'chk_col_comment') and self.chk_col_comment.isChecked():
+                        row.append(rec['comment'])
+                    writer.writerow(row)
             QMessageBox.information(self, self.i18n.tr('success'), self.i18n.tr('exported', len(self.table_records)))
         except Exception as e:
             QMessageBox.critical(self, self.i18n.tr('error'), str(e))
+
 
     def export_table_xlsx(self):
         if not self.table_records:
@@ -1579,8 +1590,24 @@ class MainWindow(QMainWindow):
             ws = wb.active
             ws.title = 'Measurements'
 
-            # Заголовки
-            headers = ['#', 'Value', 'Unit', 'Min', 'Max', 'Comment']
+            # v3.5.1-alpha.1: Формируем заголовки с учётом видимости колонок
+            headers = ['#', 'Value', 'Unit']
+            col_indices = {1: 'num', 2: 'value', 3: 'unit'}
+            next_col = 4
+            
+            if hasattr(self, 'chk_col_min') and self.chk_col_min.isChecked():
+                headers.append('Min')
+                col_indices[next_col] = 'min'
+                next_col += 1
+            if hasattr(self, 'chk_col_max') and self.chk_col_max.isChecked():
+                headers.append('Max')
+                col_indices[next_col] = 'max'
+                next_col += 1
+            if hasattr(self, 'chk_col_comment') and self.chk_col_comment.isChecked():
+                headers.append('Comment')
+                col_indices[next_col] = 'comment'
+                next_col += 1
+
             header_fill = PatternFill(start_color='3498db', end_color='3498db', fill_type='solid')
             header_font = Font(bold=True, color='FFFFFF', size=11)
             thin_border = Border(
@@ -1599,28 +1626,30 @@ class MainWindow(QMainWindow):
 
             # Данные
             for row_idx, rec in enumerate(self.table_records, 2):
-                ws.cell(row=row_idx, column=1, value=rec['num']).border = thin_border
-                ws.cell(row=row_idx, column=2, value=rec['value']).border = thin_border
-                ws.cell(row=row_idx, column=3, value=rec['unit']).border = thin_border
-                if rec['min'] is not None:
-                    ws.cell(row=row_idx, column=4, value=rec['min']).border = thin_border
-                    ws.cell(row=row_idx, column=4).number_format = '0.0000'
-                else:
-                    ws.cell(row=row_idx, column=4, value='').border = thin_border
-                if rec['max'] is not None:
-                    ws.cell(row=row_idx, column=5, value=rec['max']).border = thin_border
-                    ws.cell(row=row_idx, column=5).number_format = '0.0000'
-                else:
-                    ws.cell(row=row_idx, column=5, value='').border = thin_border
-                ws.cell(row=row_idx, column=6, value=rec['comment']).border = thin_border
+                for col, field in col_indices.items():
+                    value = rec.get(field, '')
+                    if field == 'min' or field == 'max':
+                        if value is not None:
+                            cell = ws.cell(row=row_idx, column=col, value=value)
+                            cell.number_format = '0.0000'
+                            cell.border = thin_border
+                        else:
+                            ws.cell(row=row_idx, column=col, value='').border = thin_border
+                    else:
+                        ws.cell(row=row_idx, column=col, value=value).border = thin_border
 
             # Ширина колонок
             ws.column_dimensions['A'].width = 8
             ws.column_dimensions['B'].width = 15
             ws.column_dimensions['C'].width = 12
-            ws.column_dimensions['D'].width = 15
-            ws.column_dimensions['E'].width = 15
-            ws.column_dimensions['F'].width = 30
+            if 'min' in col_indices.values():
+                ws.column_dimensions['D'].width = 15
+            if 'max' in col_indices.values():
+                max_col_letter = chr(ord('A') + list(col_indices.keys())[-1] - 1)
+                ws.column_dimensions[max_col_letter].width = 15
+            if 'comment' in col_indices.values():
+                comment_col_letter = chr(ord('A') + list(col_indices.keys())[-1] - 1)
+                ws.column_dimensions[comment_col_letter].width = 30
 
             wb.save(filepath)
             QMessageBox.information(self, self.i18n.tr('success'), self.i18n.tr('exported', len(self.table_records)))
@@ -1628,6 +1657,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, self.i18n.tr('error'), 'openpyxl not installed. Run: pip install openpyxl')
         except Exception as e:
             QMessageBox.critical(self, self.i18n.tr('error'), str(e))
+
 
     def sync_comments_from_table(self):
         '''Синхронизирует комментарии из таблицы в self.table_records'''
