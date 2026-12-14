@@ -66,7 +66,7 @@
 #### Вариант 1: Готовый EXE-файл (рекомендуется)
 
 1. Скачайте последний релиз со страницы [Releases](../../releases)
-2. Запустите `UT61E_Logger_v3.5.0.exe`
+2. Запустите `UT61E_Logger_v3.7.0.exe`
 3. Подключите мультиметр через USB-адаптер
 4. Готово! Программа автоматически определит адаптер
 
@@ -146,7 +146,7 @@ python main.py
 #### Option 1: Ready EXE file (recommended)
 
 1. Download the latest release from [Releases](../../releases)
-2. Run `UT61E_Logger_v3.5.0.exe`
+2. Run `UT61E_Logger_v3.7.0.exe`
 3. Connect the multimeter via USB adapter
 4. Done!
 
