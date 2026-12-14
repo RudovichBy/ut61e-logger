@@ -81,3 +81,6 @@ bak/
 
 # Development changelog (optional)
 # CHANGELOG_DEV.md
+
+# Release prep / dev tools
+version_manager.py

@@ -423,7 +423,24 @@ class FloatingWindow(QWidget):
         self.lbl_min.setStyleSheet(f"font-size: 11px; border: none; color: {self._sub_color};")
         self.lbl_max.setStyleSheet(f"font-size: 11px; border: none; color: {self._sub_color};")
         self.lbl_compact.setStyleSheet(f"font-size: 18px; font-weight: bold; border: none; color: {self._base_color};")
+        # v3.5.2-alpha.1: явный цвет кнопок через QSS.
+        # Глобальный QSS приложения задаёт цвет QPushButton и перекрывает
+        # палитру окна, поэтому при смене темы внутри плавающего окна
+        # кнопки оставались цвета старой темы. Собственный stylesheet
+        # виджета имеет приоритет над глобальным QSS.
+        btn_qss = f"QPushButton {{ border: none; font-size: 14px; color: {self._base_color}; }}"
+        for _name in ("btn_pin", "btn_collapse", "btn_close"):
+            _btn = getattr(self, _name, None)
+            if _btn is not None:
+                _btn.setStyleSheet(btn_qss)
         self._paint_value(self.lbl_value.text(), self._current_state)
+        # v3.5.3-alpha.2: нативный заголовок плавающего окна следует теме
+        mw = getattr(self, 'main_window', None)
+        if mw is not None and hasattr(mw, '_apply_titlebar_theme'):
+            mw._apply_titlebar_theme(self._dark_theme, self)
+            from PyQt5.QtCore import QTimer
+            QTimer.singleShot(50, lambda: mw._apply_titlebar_theme(self._dark_theme, self))
+
 
     def _load_settings(self):
         s = QSettings('UT61E', 'UT61E_Logger')
@@ -464,6 +481,10 @@ class FloatingWindow(QWidget):
             if self._always_on_top:
                 self.raise_()
                 self.activateWindow()
+        # v3.5.3-alpha.2: смена флагов могла пересоздать HWND — обновляем заголовок
+        mw = getattr(self, 'main_window', None)
+        if mw is not None and hasattr(mw, '_apply_titlebar_theme'):
+            mw._apply_titlebar_theme(self._dark_theme, self)
 
     # ---------------- Сворачивание ----------------
     def _toggle_collapse(self):
@@ -534,6 +555,15 @@ class FloatingWindow(QWidget):
     def _paint_value(self, text, state):
         self._current_state = state
         color = {"sc": "#ff4444", "ol": "#ffaa00"}.get(state, self._base_color)
+        # v3.6.0-alpha.1: градиент режима диода в плавающем окне
+        if state == "normal":
+            mw = getattr(self, 'main_window', None)
+            if mw is not None and getattr(mw, 'last_mode_str', None) == 'DIDOE':
+                getter = getattr(mw, 'get_diode_color', None)
+                if getter is not None:
+                    dc = getter(text)
+                    if dc:
+                        color = dc
         self.lbl_value.setStyleSheet(
             "font-size: 34px; font-weight: bold; border: none; color: %s;" % color)
         self.lbl_compact.setStyleSheet(
@@ -671,7 +701,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '3.5.1'
+        self.VERSION = '3.6.0'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []
@@ -1168,6 +1198,20 @@ class MainWindow(QMainWindow):
             self.auto_state_label.setText(self.i18n.tr('state_idle'))
             self.auto_state_label.setStyleSheet('padding: 5px; color: gray;')
 
+    def get_diode_color(self, value):
+        """Цвет показания в режиме DIDOE по диапазону напряжения (v3.6.0-alpha.1)"""
+        try:
+            v = abs(float(value))
+        except (TypeError, ValueError):
+            return None
+        if v < self.short_circuit_threshold_diode:
+            return '#ff4444'  # КЗ — красный
+        if v < 0.45:
+            return '#ff9800'  # ~0.2-0.4 В — оранжевый (Шоттки/германий)
+        if v < 0.85:
+            return '#4caf50'  # ~0.5-0.8 В — зелёный (кремний)
+        return '#42a5f5'      # >=0.9 В — синий (LED/высокое падение)
+
     def is_short_circuit(self, value, mode):
         """Определяет, является ли значение коротким замыканием"""
         if value is None:
@@ -1473,6 +1517,18 @@ class MainWindow(QMainWindow):
             comment_item = QTableWidgetItem(rec['comment'])
             self.table.setItem(i, self.COL_COMMENT, comment_item)
 
+            # v3.6.0-alpha.1: подсветка строки в режиме диода
+            if rec.get('mode') == 'DIDOE':
+                dcolor = self.get_diode_color(rec['value'])
+                if dcolor:
+                    from PyQt5.QtGui import QColor
+                    for col in range(self.table.columnCount()):
+                        if col == self.COL_COMMENT:
+                            continue  # v3.6.0-alpha.2: комментарий без подсветки
+                        it = self.table.item(i, col)
+                        if it is not None:
+                            it.setForeground(QColor(dcolor))
+
             # Блокируем редактирование всех колонок кроме комментария
             for col in [self.COL_NUM, self.COL_VALUE, self.COL_UNIT, self.COL_MIN, self.COL_MAX]:
                 item = self.table.item(i, col)
@@ -1637,6 +1693,16 @@ class MainWindow(QMainWindow):
                             ws.cell(row=row_idx, column=col, value='').border = thin_border
                     else:
                         ws.cell(row=row_idx, column=col, value=value).border = thin_border
+                # v3.6.0-alpha.1: цвет строки режима диода в XLSX
+                if rec.get('mode') == 'DIDOE':
+                    dcolor = self.get_diode_color(rec.get('value'))
+                    if dcolor:
+                        argb = 'FF' + dcolor.lstrip('#').upper()
+                        for c_idx, c_field in col_indices.items():
+                            if c_field == 'comment':
+                                continue  # v3.6.0-alpha.2: комментарий без подсветки
+                            ws.cell(row=row_idx, column=c_idx).font = Font(
+                                color=argb, bold=(c_field == 'value'))
 
             # Ширина колонок
             ws.column_dimensions['A'].width = 8
@@ -1773,7 +1839,11 @@ class MainWindow(QMainWindow):
         else:
             self.value_label.setText(latest.display)
             # Проверка короткого замыкания для CONT и DIDOE
-            if self.is_short_circuit(latest.display, latest.mode_str):
+            if latest.mode_str == 'DIDOE':
+                # v3.6.0-alpha.1: градиент по диапазону напряжения диода
+                dcolor = self.get_diode_color(latest.display) or '#00aa00'
+                self.value_label.setStyleSheet(f'color: {dcolor}; font-weight: bold;')
+            elif self.is_short_circuit(latest.display, latest.mode_str):
                 self.value_label.setStyleSheet('color: #ff0000; font-weight: bold;')
             else:
                 self.value_label.setStyleSheet('color: #00aa00;')
@@ -2245,8 +2315,43 @@ class MainWindow(QMainWindow):
     def show_about_dialog(self):
         """Открывает диалоговое окно 'О программе' (v3.1.0)"""
         dialog = AboutDialog(self, self.VERSION)
+        self._apply_titlebar_theme(self._dark_theme, dialog)  # v3.5.3-alpha.1
         dialog.exec_()
 
+
+    def _apply_titlebar_theme(self, dark, widget=None):
+        """Нативный заголовок Windows: тёмный/светлый через DWM API (v3.5.3-alpha.1)"""
+        if os.name != 'nt':
+            return
+        try:
+            import ctypes
+            from ctypes import wintypes
+            w = widget if widget is not None else self
+            hwnd = int(w.winId())
+            value = ctypes.c_int(1 if dark else 0)
+            dwm = ctypes.windll.dwmapi
+            dwm.DwmSetWindowAttribute.argtypes = [
+                wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+            dwm.DwmSetWindowAttribute.restype = ctypes.c_long
+            applied = False
+            # 20 = Win10 20H1+/Win11; 19 = Win10 1809-1903 (старый номер атрибута)
+            for attr in (20, 19):
+                hr = dwm.DwmSetWindowAttribute(
+                    wintypes.HWND(hwnd), attr,
+                    ctypes.byref(value), ctypes.sizeof(value))
+                if hr == 0:
+                    applied = True
+                    break
+            if applied:
+                # Пересчёт рамки, чтобы цвет применился сразу, без передёргивания окна
+                SWP = 0x0001 | 0x0002 | 0x0004 | 0x0020  # NOSIZE|NOMOVE|NOZORDER|FRAMECHANGED
+                ctypes.windll.user32.SetWindowPos(
+                    wintypes.HWND(hwnd), None, 0, 0, 0, 0, SWP)
+            state = 'тёмный' if dark else 'светлый'
+            result = 'DWM OK' if applied else 'не поддерживается этой Windows'
+            print(f"[DEBUG] Заголовок окна: {state} ({result})")
+        except Exception as e:
+            print(f"[DEBUG] DWM заголовок недоступен: {e}")
 
     def apply_theme(self, dark: bool):
         """Применяет тему через QPalette + точечный QSS (v3.3.19)"""
@@ -2337,6 +2442,10 @@ class MainWindow(QMainWindow):
         settings = QSettings('UT61E', 'UT61E_Logger')
         settings.setValue('dark_theme', dark)
         
+        # v3.5.3-alpha.1: нативный заголовок Windows следует теме
+        self._apply_titlebar_theme(dark)
+        # Повтор после показа окна (при старте apply_theme вызывается до show)
+        QTimer.singleShot(50, lambda: self._apply_titlebar_theme(dark))
         print(f"[DEBUG] Тема применена: {'тёмная' if dark else 'светлая'} (QPalette + Fusion)")
 
 
