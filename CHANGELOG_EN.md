@@ -1,5 +1,17 @@
 # Changelog / Changelog
 
+## [3.6.0] - 2026-12-14
+
+### ✨ Added
+- **Diode test mode (DIDOE)**: color indication of the reading by voltage range:
+  - Short circuit (below diode SC threshold) — red
+  - ~0.2–0.4 V — orange (Schottky / germanium)
+  - ~0.5–0.8 V — green (silicon)
+  - ≥0.9 V — blue (LED / high forward voltage)
+- Color is applied to the main display, floating window, table row and row font in XLSX export
+- The Comment column keeps a neutral color (in the table and in XLSX)
+- **Dark native Windows title bar**: the caption follows the app theme (main window, floating window, About dialog); Windows 10 1809+ / Windows 11, graceful fallback on older systems
+
 ## [3.5.1] - 2026-12-07
 
 ### 🔧 Fixed
