@@ -1,5 +1,15 @@
 # Changelog / Changelog
 
+## [3.7.0] - 2026-12-14
+
+### ✨ Added
+- **Table comments**: dropdown of frequent entries — editable combo box with autocomplete (double-click a cell)
+- Comment cell context menu: "Frequent entries", "Add <text> to list", "Apply to selected rows", "Manage list…"
+- List management dialog: add, rename, delete entries
+- Starter set of 40 entries (RU/EN); one shared list for all measurement modes
+- List stored in QSettings (`comment_presets_json`); user entries persist between runs
+- Presets are shown in the current UI language (RU/EN); technical names (VCC_CORE, GND…) are identical in both languages
+
 ## [3.6.0] - 2026-12-14
 
 ### ✨ Added
