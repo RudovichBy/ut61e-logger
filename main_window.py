@@ -688,6 +688,109 @@ class FloatingWindow(QWidget):
 
 
 
+# ===== v3.7.0-alpha.1: комментарии — пресеты =====
+from PyQt5.QtWidgets import QStyledItemDelegate
+
+COMMENT_UI_STRINGS = {
+    'ru': {
+        'presets_menu': 'Частые записи',
+        'add_to_list': 'Добавить «%s» в список',
+        'apply_selected': 'Применить к выбранным строкам',
+        'manage_list': 'Управление списком…',
+        'manage_title': 'Список комментариев',
+        'new_text': 'Новая запись…',
+        'btn_add': 'Добавить',
+        'btn_rename': 'Переименовать',
+        'btn_delete': 'Удалить',
+        'btn_close': 'Закрыть',
+        'rename_title': 'Переименование',
+        'rename_label': 'Новый текст:',
+    },
+    'en': {
+        'presets_menu': 'Frequent entries',
+        'add_to_list': 'Add "%s" to list',
+        'apply_selected': 'Apply to selected rows',
+        'manage_list': 'Manage list…',
+        'manage_title': 'Comment presets',
+        'new_text': 'New entry…',
+        'btn_add': 'Add',
+        'btn_rename': 'Rename',
+        'btn_delete': 'Delete',
+        'btn_close': 'Close',
+        'rename_title': 'Rename',
+        'rename_label': 'New text:',
+    },
+}
+
+COMMENT_PRESETS_DEFAULT = [
+    ('КЗ (Короткое замыкание)', 'Short circuit'),
+    ('Обрыв цепи', 'Open circuit'),
+    ('Утечка на корпус', 'Leakage to chassis'),
+    ('Плохой контакт', 'Poor contact'),
+    ('Диод исправен', 'Diode OK'),
+    ('Диод пробит (КЗ)', 'Diode shorted'),
+    ('Диод в обрыве', 'Diode open'),
+    ('Утечка перехода', 'Junction leakage'),
+    ('Стабилитрон исправен', 'Zener OK'),
+    ('Пробой перехода', 'Junction breakdown'),
+    ('Напряжение в норме', 'Voltage OK'),
+    ('Просадка под нагрузкой', 'Voltage drop under load'),
+    ('Пульсации выше нормы', 'Excessive ripple'),
+    ('Батарея разряжена', 'Battery low'),
+    ('БП исправен', 'PSU OK'),
+    ('Ток утечки выше нормы', 'Excessive leakage current'),
+    ('Емкость в норме', 'Capacitance OK'),
+    ('Потеря емкости (высох)', 'Loss of capacitance (dried)'),
+    ('КЗ конденсатора', 'Capacitor shorted'),
+    ('Утечка конденсатора', 'Capacitor leakage'),
+    ('Сопротивление в норме', 'Resistance OK'),
+    ('VCC_CORE', 'VCC_CORE'),
+    ('VCCGT', 'VCCGT'),
+    ('PS_ON', 'PS_ON'),
+    ('PWR', 'PWR'),
+    ('USB', 'USB'),
+    ('TX+', 'TX+'),
+    ('TX-', 'TX-'),
+    ('RX+', 'RX+'),
+    ('RX-', 'RX-'),
+    ('VBUS', 'VBUS'),
+    ('USB_P', 'USB_P'),
+    ('USB_N', 'USB_N'),
+    ('USBP0+', 'USBP0+'),
+    ('USBP0-', 'USBP0-'),
+    ('USB_D+', 'USB_D+'),
+    ('USB_D-', 'USB_D-'),
+    ('USB_EN', 'USB_EN'),
+    ('PWR_EN', 'PWR_EN'),
+    ('GND', 'GND'),
+]
+
+
+class CommentDelegate(QStyledItemDelegate):
+    """Редактор ячейки комментария: редактируемый QComboBox (v3.7.0-alpha.1)"""
+
+    def __init__(self, parent, get_texts):
+        super().__init__(parent)
+        self._get_texts = get_texts
+
+    def createEditor(self, parent, option, index):
+        from PyQt5.QtWidgets import QComboBox, QCompleter
+        combo = QComboBox(parent)
+        combo.setEditable(True)
+        combo.setInsertPolicy(QComboBox.NoInsert)
+        combo.addItems(self._get_texts())
+        combo.completer().setCompletionMode(QCompleter.PopupCompletion)
+        combo.completer().setFilterMode(Qt.MatchContains)
+        return combo
+
+    def setEditorData(self, editor, index):
+        editor.setCurrentText(index.data(Qt.DisplayRole) or '')
+        editor.lineEdit().selectAll()
+
+    def setModelData(self, editor, model, index):
+        model.setData(index, editor.currentText(), Qt.EditRole)
+
+
 class MainWindow(QMainWindow):
     # Колонки таблицы
     COL_NUM = 0
@@ -701,7 +804,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '3.6.0'
+        self.VERSION = '3.7.0'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []
@@ -1108,6 +1211,11 @@ class MainWindow(QMainWindow):
         self.table.setColumnWidth(self.COL_COMMENT, 300)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setAlternatingRowColors(True)
+        # v3.7.0-alpha.1: редактор-комбобокс и контекстное меню комментариев
+        self.table.setItemDelegateForColumn(
+            self.COL_COMMENT, CommentDelegate(self, self.comment_preset_texts))
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self.show_table_context_menu)
         table_main_layout.addWidget(self.table)
 
         # Экспорт
@@ -1724,6 +1832,155 @@ class MainWindow(QMainWindow):
         except Exception as e:
             QMessageBox.critical(self, self.i18n.tr('error'), str(e))
 
+
+    # ===== Комментарии: пресеты (v3.7.0-alpha.1) =====
+    def _ctr(self, key):
+        lang = getattr(self, 'current_language', 'ru')
+        return COMMENT_UI_STRINGS.get(lang, COMMENT_UI_STRINGS['ru']).get(key, key)
+
+    def get_comment_presets(self):
+        import json
+        s = QSettings('UT61E', 'UT61E_Logger')
+        raw = s.value('comment_presets_json', '')
+        if not raw:
+            presets = [{'ru': ru, 'en': en} for ru, en in COMMENT_PRESETS_DEFAULT]
+            s.setValue('comment_presets_json', json.dumps(presets, ensure_ascii=False))
+            return presets
+        try:
+            presets = json.loads(raw)
+        except Exception:
+            presets = []
+        return presets if isinstance(presets, list) else []
+
+    def save_comment_presets(self, presets):
+        import json
+        QSettings('UT61E', 'UT61E_Logger').setValue(
+            'comment_presets_json', json.dumps(presets, ensure_ascii=False))
+
+    def comment_preset_texts(self):
+        lang = getattr(self, 'current_language', 'ru')
+        return [p.get(lang) or p.get('ru') or '' for p in self.get_comment_presets()]
+
+    def add_comment_preset(self, text):
+        text = (text or '').strip()
+        if not text:
+            return False
+        presets = self.get_comment_presets()
+        lang = getattr(self, 'current_language', 'ru')
+        if any((p.get(lang) or '') == text for p in presets):
+            return False
+        presets.append({'ru': text, 'en': text})
+        self.save_comment_presets(presets)
+        return True
+
+    def apply_comment_to_rows(self, text, rows):
+        self.sync_comments_from_table()
+        for row in rows:
+            if 0 <= row < len(self.table_records):
+                self.table_records[row]['comment'] = text
+        self.refresh_table()
+
+    def show_table_context_menu(self, pos):
+        from PyQt5.QtWidgets import QMenu
+        index = self.table.indexAt(pos)
+        menu = QMenu(self.table)
+        texts = self.comment_preset_texts()
+        if index.isValid() and index.column() == self.COL_COMMENT:
+            item = self.table.item(index.row(), self.COL_COMMENT)
+            cell_text = item.text() if item is not None else ''
+            sub = menu.addMenu(self._ctr('presets_menu'))
+            for t in texts:
+                act = sub.addAction(t)
+                act.setData(('one', index.row(), t))
+            if cell_text.strip():
+                menu.addAction(self._ctr('add_to_list') % cell_text,
+                               lambda: self.add_comment_preset(cell_text))
+        bulk = menu.addMenu(self._ctr('apply_selected'))
+        for t in texts:
+            act = bulk.addAction(t)
+            act.setData(('bulk', None, t))
+        menu.addSeparator()
+        menu.addAction(self._ctr('manage_list'), self.manage_comment_presets)
+        chosen = menu.exec_(self.table.viewport().mapToGlobal(pos))
+        if chosen is None:
+            return
+        data = chosen.data()
+        if not data:
+            return
+        kind, row, text = data
+        if kind == 'one':
+            self.apply_comment_to_rows(text, [row])
+        else:
+            rows = sorted({i.row() for i in self.table.selectionModel().selectedRows()})
+            if not rows and index.isValid():
+                rows = [index.row()]
+            self.apply_comment_to_rows(text, rows)
+
+    def manage_comment_presets(self):
+        from PyQt5.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QListWidget,
+                                     QLineEdit, QPushButton, QInputDialog)
+        dlg = QDialog(self)
+        dlg.setWindowTitle(self._ctr('manage_title'))
+        dlg.resize(420, 480)
+        lay = QVBoxLayout(dlg)
+        lst = QListWidget()
+        lay.addWidget(lst)
+        row = QHBoxLayout()
+        edit = QLineEdit()
+        edit.setPlaceholderText(self._ctr('new_text'))
+        row.addWidget(edit)
+        btn_add = QPushButton(self._ctr('btn_add'))
+        row.addWidget(btn_add)
+        lay.addLayout(row)
+        row2 = QHBoxLayout()
+        btn_ren = QPushButton(self._ctr('btn_rename'))
+        btn_del = QPushButton(self._ctr('btn_delete'))
+        btn_close = QPushButton(self._ctr('btn_close'))
+        row2.addWidget(btn_ren)
+        row2.addWidget(btn_del)
+        row2.addStretch()
+        row2.addWidget(btn_close)
+        lay.addLayout(row2)
+
+        def reload_list():
+            lst.clear()
+            lst.addItems(self.comment_preset_texts())
+
+        def do_add():
+            if self.add_comment_preset(edit.text()):
+                edit.clear()
+                reload_list()
+
+        def do_rename():
+            i = lst.currentRow()
+            if i < 0:
+                return
+            presets = self.get_comment_presets()
+            lang = getattr(self, 'current_language', 'ru')
+            new, ok = QInputDialog.getText(dlg, self._ctr('rename_title'),
+                                           self._ctr('rename_label'),
+                                           text=presets[i].get(lang, ''))
+            if ok and new.strip():
+                presets[i][lang] = new.strip()
+                self.save_comment_presets(presets)
+                reload_list()
+
+        def do_delete():
+            i = lst.currentRow()
+            if i < 0:
+                return
+            presets = self.get_comment_presets()
+            presets.pop(i)
+            self.save_comment_presets(presets)
+            reload_list()
+
+        btn_add.clicked.connect(do_add)
+        edit.returnPressed.connect(do_add)
+        btn_ren.clicked.connect(do_rename)
+        btn_del.clicked.connect(do_delete)
+        btn_close.clicked.connect(dlg.accept)
+        reload_list()
+        dlg.exec_()
 
     def sync_comments_from_table(self):
         '''Синхронизирует комментарии из таблицы в self.table_records'''
