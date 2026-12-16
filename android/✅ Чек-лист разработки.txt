@@ -1,0 +1,43 @@
+✅ Чек-лист разработки
+0. Окружение
+
+    Android Studio (Ladybug+) + JDK 17
+    Android SDK (target API 34/35) + NDK (для Chaquopy)
+    Gradle wrapper, Chaquopy plugin в build.gradle.kts
+    Телефон с USB-OTG (host mode) + адаптер + мультиметр
+    adb для логов; отдельный репо/папка android/
+
+1. Python-ядро (общий фундамент)
+
+    Извлечь ut61e_core из десктопа (3.8.0-alpha.1, только CHANGELOG_DEV.md)
+    Убрать все импорты Qt/hid из ядра
+    Юнит-тесты парсера на записанных байтах
+    Скопировать ядро в android/app/src/main/python/
+
+2. USB-спайк (Kotlin) — главный риск, делаем первым
+
+    UsbManager + список устройств, фильтр по VID/PID (WCH 0x1A86, CP2110 0x10C4)
+    Запрос разрешения + BroadcastReceiver (Kotlin)
+    Чтение: CP2110 → usb-serial-for-android; CH9329 (HID) → UsbRequest
+    Обработка detach / отказа / reconnect
+    Проверка питания адаптера от OTG
+
+3. Chaquopy-мост
+
+    CoreBridge.kt: Python.getInstance().getModule("ut61e_core")
+    feed(bytes) → Measurement → Kotlin data-класс
+    pip { install "openpyxl" } в build.gradle.kts
+
+4. UI (Compose)
+
+    Экран дисплея (значение, режим, единица, цвет диода)
+    Таблица (LazyColumn) + редактор комментария + пресеты
+    Экспорт через SAF (CSV/XLSX)
+    Темы (Material3 dark/light) + RU/EN
+    Без подсказок и плавающего окна
+
+5. Сборка / публикация
+
+    assembleDebug → APK на устройство
+    assembleRelease → AAB, подпись
+    Google Play / RuStore / прямой APK

@@ -791,6 +791,57 @@ class CommentDelegate(QStyledItemDelegate):
         model.setData(index, editor.currentText(), Qt.EditRole)
 
 
+# ===== v3.8.0-alpha.1: редактирование показаний =====
+VALUE_UI_STRINGS = {
+    'ru': {
+        'chk_link': 'Обновлять выделенную строку',
+        'tip_link': 'Если включено, новые измерения обновляют выделенную строку вместо создания записей',
+        'font_size': 'Шрифт:',
+        'bold': 'Жирный',
+        'link': 'Привязать измерения к строке',
+        'unlink': 'Отвязать измерения',
+        'unmanual': 'Снять ручную фиксацию',
+        'status_linked': 'Привязано к строке %d',
+        'status_manual': 'Строка %d: значение зафиксировано вручную',
+        'status_unmanual': 'Строка %d: ручная фиксация снята',
+    },
+    'en': {
+        'chk_link': 'Update selected row',
+        'tip_link': 'When enabled, new measurements update the selected row instead of creating records',
+        'font_size': 'Font:',
+        'bold': 'Bold',
+        'link': 'Link measurements to row',
+        'unlink': 'Unlink measurements',
+        'unmanual': 'Clear manual lock',
+        'status_linked': 'Linked to row %d',
+        'status_manual': 'Row %d: value locked manually',
+        'status_unmanual': 'Row %d: manual lock cleared',
+    },
+}
+
+
+class ValueDelegate(QStyledItemDelegate):
+    """Редактор показания: число или OL (v3.8.0-alpha.5)"""
+
+    def createEditor(self, parent, option, index):
+        from PyQt5.QtWidgets import QLineEdit
+        return QLineEdit(parent)
+
+    def setModelData(self, editor, model, index):
+        mw = self.parent()
+        val = mw._normalize_value(editor.text()) if hasattr(mw, '_normalize_value') else None
+        if val is not None:
+            mw._value_commit = True
+            try:
+                model.setData(index, val, Qt.EditRole)
+            finally:
+                mw._value_commit = False
+
+
+
+from PyQt5.QtWidgets import QSpinBox  # v3.8.0-alpha.13
+
+
 class MainWindow(QMainWindow):
     # Колонки таблицы
     COL_NUM = 0
@@ -804,7 +855,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '3.7.0'
+        self.VERSION = '3.8.0'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []
@@ -1188,6 +1239,28 @@ class MainWindow(QMainWindow):
         self.chk_col_comment.setChecked(False)
         self.chk_col_comment.stateChanged.connect(self.update_column_visibility)
         cols_layout.addWidget(self.chk_col_comment)
+        # v3.8.0-alpha.1: opt-in привязка измерений к выделенной строке
+        self.chk_link = QCheckBox(self._vtr('chk_link'))
+        self.chk_link.setChecked(False)
+        self.chk_link.stateChanged.connect(self.on_link_toggled)
+        cols_layout.addWidget(self.chk_link)
+        # v3.8.0-alpha.11: шрифт таблицы
+        self.lbl_font_size = QLabel(self._vtr('font_size'))
+        cols_layout.addWidget(self.lbl_font_size)
+        self.spin_font = QSpinBox()
+        self.spin_font.setRange(6, 28)
+        self.spin_font.setValue(int(QSettings('UT61E', 'UT61E_Logger').value('table_font_size', 10)))
+        self.spin_font.valueChanged.connect(self.on_table_font_changed)
+        cols_layout.addWidget(self.spin_font)
+        self.chk_bold = QCheckBox(self._vtr('bold'))
+        self.chk_bold.setChecked(QSettings('UT61E', 'UT61E_Logger').value('table_font_bold', False, type=bool))
+        self.chk_bold.stateChanged.connect(self.on_table_font_changed)
+        cols_layout.addWidget(self.chk_bold)
+        self._tbl_font_size = self.spin_font.value()
+        self._tbl_bold = self.chk_bold.isChecked()
+        self._apply_link_tooltip()
+        self.chk_tooltips.stateChanged.connect(lambda _: self._apply_link_tooltip())
+        QTimer.singleShot(0, self._apply_table_font)
         cols_layout.addStretch()
         table_main_layout.addLayout(cols_layout)
 
@@ -1216,6 +1289,13 @@ class MainWindow(QMainWindow):
             self.COL_COMMENT, CommentDelegate(self, self.comment_preset_texts))
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self.show_table_context_menu)
+        # v3.8.0-alpha.1: редактор показания + сигналы
+        self.link_enabled = False
+        self.linked_row = None
+        self._table_loading = False
+        self.table.setItemDelegateForColumn(self.COL_VALUE, ValueDelegate(self))
+        self.table.itemChanged.connect(self.on_table_item_changed)
+        self.table.selectionModel().selectionChanged.connect(self.on_selection_changed)
         table_main_layout.addWidget(self.table)
 
         # Экспорт
@@ -1290,6 +1370,11 @@ class MainWindow(QMainWindow):
             self.auto_state_label.setStyleSheet('padding: 5px; color: gray;')
             return
 
+        if getattr(self, 'link_enabled', False) and getattr(self, 'linked_row', None) is not None:
+            self.auto_state_label.setText(self._vtr('status_linked') % (self.linked_row + 1))
+            self.auto_state_label.setStyleSheet('padding: 5px; color: #3498db; font-weight: bold;')
+            return
+        # v3.8.0-alpha.4: статус привязки
         if not self.auto_record_enabled:
             self.auto_state_label.setText(self.i18n.tr('state_idle'))
             self.auto_state_label.setStyleSheet('padding: 5px; color: gray;')
@@ -1379,6 +1464,10 @@ class MainWindow(QMainWindow):
 
     def process_auto_record(self, measurement):
         if not self.driver:
+            return
+        # v3.8.0-alpha.2: режим привязки — измерения идут в выделенную строку,
+        # новые записи НЕ создаются (обновлением занимается _update_linked_row)
+        if getattr(self, 'link_enabled', False) and getattr(self, 'linked_row', None) is not None:
             return
         
         # === Обработка OL (обрыв цепи) ===
@@ -1605,6 +1694,7 @@ class MainWindow(QMainWindow):
 
     def refresh_table(self):
         print(f"[DEBUG] refresh_table() вызван. Записей: {len(self.table_records)}")
+        self._table_loading = True  # v3.8.0-alpha.1
         
         # ВАЖНО: сначала синхронизируем комментарии из таблицы (пока она не очищена)
         # sync_comments_from_table() вызывается в delete_selected_records() ДО удаления
@@ -1638,7 +1728,7 @@ class MainWindow(QMainWindow):
                             it.setForeground(QColor(dcolor))
 
             # Блокируем редактирование всех колонок кроме комментария
-            for col in [self.COL_NUM, self.COL_VALUE, self.COL_UNIT, self.COL_MIN, self.COL_MAX]:
+            for col in [self.COL_NUM, self.COL_UNIT, self.COL_MIN, self.COL_MAX]:  # v3.8.0-alpha.1: COL_VALUE editable
                 item = self.table.item(i, col)
                 if item:
                     item.setFlags(item.flags() & ~Qt.ItemIsEditable)
@@ -1646,6 +1736,11 @@ class MainWindow(QMainWindow):
         # Прокручиваем к последней строке
         if self.table_records:
             self.table.scrollToBottom()
+        self._table_loading = False  # v3.8.0-alpha.1
+        self._apply_row_markers()
+        # v3.8.0-alpha.2: возвращаем выделение на привязанную строку
+        if self.link_enabled and self.linked_row is not None and self.linked_row < self.table.rowCount():
+            self.table.selectRow(self.linked_row)
     def delete_selected_records(self):
         '''Удаляет выбранные строки (v3.4.5)'''
         # ВАЖНО: сначала синхронизируем комментарии из таблицы,
@@ -1680,6 +1775,7 @@ class MainWindow(QMainWindow):
         # Очищаем и перерисовываем таблицу
         self.table.setRowCount(0)
         self.refresh_table()
+        self._clear_link()  # v3.8.0-alpha.1
 
     def clear_table(self):
         '''Очищает всю таблицу'''
@@ -1690,6 +1786,7 @@ class MainWindow(QMainWindow):
             self.active_record_index = None
             self.recorded_for_segment = False
             self.refresh_table()
+            self._clear_link()  # v3.8.0-alpha.1
 
     def update_column_visibility(self):
         '''Обновляет видимость колонок на основе чекбоксов'''
@@ -1899,6 +1996,16 @@ class MainWindow(QMainWindow):
         for t in texts:
             act = bulk.addAction(t)
             act.setData(('bulk', None, t))
+        # v3.8.0-alpha.1: привязка / ручная фиксация
+        if index.isValid():
+            r = index.row()
+            if self.link_enabled and self.linked_row == r:
+                menu.addAction(self._vtr('unlink'), lambda: self._clear_link())
+            else:
+                menu.addAction(self._vtr('link'), lambda: self._link_to_row(r))
+            rec = self.table_records[r] if r < len(self.table_records) else {}
+            if rec.get('manual'):
+                menu.addAction(self._vtr('unmanual'), lambda: self._unmanual(r))
         menu.addSeparator()
         menu.addAction(self._ctr('manage_list'), self.manage_comment_presets)
         chosen = menu.exec_(self.table.viewport().mapToGlobal(pos))
@@ -1982,12 +2089,233 @@ class MainWindow(QMainWindow):
         reload_list()
         dlg.exec_()
 
+    # ===== Редактирование показаний + привязка (v3.8.0-alpha.1) =====
+    def _vtr(self, key):
+        lang = getattr(self, 'current_language', 'ru')
+        return VALUE_UI_STRINGS.get(lang, VALUE_UI_STRINGS['ru']).get(key, key)
+
+    def _normalize_value(self, text):
+        t = (text or '').strip().replace(',', '.')
+        if t.upper() in ('OL', 'O.L', '.OL', 'OL.', '-OL'):
+            return 'OL'
+        import re as _re
+        if _re.fullmatch(r'[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?', t):
+            return t
+        return None
+
+    def on_table_item_changed(self, item):
+        if not getattr(self, '_value_commit', False):
+            return
+        if item.column() != self.COL_VALUE:
+            return
+        row = item.row()
+        if row >= len(self.table_records):
+            return
+        rec = self.table_records[row]
+        val = self._normalize_value(item.text())
+        if val is None:
+            return
+        rec['value'] = val
+        rec['manual'] = True
+        # v3.8.0-alpha.10: режим/цвет от ТЕКУЩЕГО измерения (OL-записи не имели DIDOE)
+        mode = getattr(self, 'last_mode_str', None) or rec.get('mode')
+        rec['mode'] = mode
+        from PyQt5.QtGui import QColor, QBrush
+        if mode == 'DIDOE':
+            dc = self.get_diode_color(val)
+            item.setForeground(QColor(dc) if dc else QBrush())
+        else:
+            item.setForeground(QBrush())
+        if getattr(self, 'measurements', None):
+            latest = self.measurements[-1]
+            rec['unit'] = latest.display_unit
+            uit = self.table.item(row, self.COL_UNIT)
+            if uit is not None:
+                uit.setText(latest.display_unit)
+        if val != 'OL':
+            try:
+                v = float(val)
+                mn, mx = rec.get('min'), rec.get('max')
+                rec['min'] = v if mn is None else min(mn, v)
+                rec['max'] = v if mx is None else max(mx, v)
+                for col, key in ((self.COL_MIN, 'min'), (self.COL_MAX, 'max')):
+                    it = self.table.item(row, col)
+                    if it is not None:
+                        it.setText(f"{rec[key]:.4f}")
+            except ValueError:
+                pass
+        self._apply_row_markers()
+        self.statusBar().showMessage(self._vtr('status_manual') % (row + 1))
+        print(f"[DEBUG manual] row={row} val={val} mode={mode} (ручной коммит)")
+
+
+    def _apply_row_markers(self):
+        from PyQt5.QtGui import QColor, QBrush, QFont
+        dark = getattr(self, '_dark_theme', True)
+        tint = QColor(60, 60, 40) if dark else QColor(255, 243, 205)
+        size = getattr(self, '_tbl_font_size', 10)
+        bold = getattr(self, '_tbl_bold', False)
+        for row in range(self.table.rowCount()):
+            rec = self.table_records[row] if row < len(self.table_records) else {}
+            linked = self.link_enabled and row == self.linked_row
+            for col in range(self.table.columnCount()):
+                it = self.table.item(row, col)
+                if it is None:
+                    continue
+                it.setBackground(QBrush(tint) if linked else QBrush())
+                f = QFont()
+                f.setPointSize(size)
+                f.setBold(bold)
+                f.setItalic(bool(rec.get('manual')) and col == self.COL_VALUE)
+                it.setFont(f)
+
+
+    def on_link_toggled(self, state):
+        self.sync_comments_from_table()  # v3.8.0-alpha.6: коммит перед сменой режима
+        self.link_enabled = bool(state)
+        if self.link_enabled:
+            rows = sorted({i.row() for i in self.table.selectionModel().selectedRows()})
+            if len(rows) == 1:
+                self.linked_row = rows[0]
+                if self.linked_row < len(self.table_records):
+                    self.table_records[self.linked_row]['manual'] = False
+            else:
+                self.linked_row = None
+        else:
+            self.linked_row = None
+        self._apply_row_markers()
+        self.update_auto_state_label()
+
+
+    def on_selection_changed(self):
+        if getattr(self, '_table_loading', False):
+            return
+        self.sync_comments_from_table()
+        if self.link_enabled:
+            rows = sorted({i.row() for i in self.table.selectionModel().selectedRows()})
+            self.linked_row = rows[0] if len(rows) == 1 else None
+            # v3.8.0-alpha.9: привязка снимает ручную фиксацию с целевой строки
+            if self.linked_row is not None and self.linked_row < len(self.table_records):
+                self.table_records[self.linked_row]['manual'] = False
+        else:
+            self.linked_row = None
+        self._apply_row_markers()
+        self.update_auto_state_label()
+
+
+    def _link_to_row(self, row):
+        if not self.link_enabled:
+            self.chk_link.setChecked(True)
+        self.linked_row = row
+        # v3.8.0-alpha.9: привязка через ПКМ снимает ручную фиксацию
+        if row < len(self.table_records):
+            self.table_records[row]['manual'] = False
+        self._apply_row_markers()
+        self.statusBar().showMessage(self._vtr('status_linked') % (row + 1))
+
+
+    def _clear_link(self):
+        self.linked_row = None
+        if getattr(self, 'chk_link', None) is not None and self.chk_link.isChecked():
+            self.chk_link.setChecked(False)
+        self._apply_row_markers()
+
+    def _unmanual(self, row):
+        if row < len(self.table_records):
+            self.table_records[row]['manual'] = False
+            self._apply_row_markers()
+            self.statusBar().showMessage(self._vtr('status_unmanual') % (row + 1))
+
+    def _update_linked_row(self, latest):
+        if not getattr(self, 'link_enabled', False):
+            return
+        sel = self.table.selectionModel().selectedRows()
+        if len(sel) != 1:
+            return
+        row = sel[0].row()
+        self.linked_row = row
+        if row >= len(self.table_records):
+            return
+        if self.table.state() == QAbstractItemView.EditingState:
+            return
+        rec = self.table_records[row]
+        if rec.get('manual'):
+            return
+        if latest.is_overload:
+            return
+        val = latest.display
+        if not val:
+            return
+        from PyQt5.QtGui import QColor, QBrush
+        self._table_loading = True
+        try:
+            rec['value'] = val
+            rec['mode'] = latest.mode_str
+            rec['unit'] = latest.display_unit
+            self._link_last_value = val
+            self._link_last_row = row
+            vit = self.table.item(row, self.COL_VALUE)
+            if vit is not None:
+                vit.setText(val)
+                # v3.8.0-alpha.9: цвет по ТЕКУЩЕМУ режиму, а не по rec['mode']
+                if latest.mode_str == 'DIDOE':
+                    dc = self.get_diode_color(val)
+                    vit.setForeground(QColor(dc) if dc else QBrush())
+                else:
+                    vit.setForeground(QBrush())
+            uit = self.table.item(row, self.COL_UNIT)
+            if uit is not None:
+                uit.setText(latest.display_unit)
+            try:
+                v = float(val)
+                mn, mx = rec.get('min'), rec.get('max')
+                rec['min'] = v if mn is None else min(mn, v)
+                rec['max'] = v if mx is None else max(mx, v)
+                for col, key in ((self.COL_MIN, 'min'), (self.COL_MAX, 'max')):
+                    it = self.table.item(row, col)
+                    if it is not None:
+                        it.setText(f"{rec[key]:.4f}")
+            except ValueError:
+                pass
+        finally:
+            self._table_loading = False
+        self.sync_comments_from_table()
+
+
+    # ===== Подсказка привязки + шрифт таблицы (v3.8.0-alpha.11) =====
+    def _apply_link_tooltip(self):
+        tip = self._vtr('tip_link') if getattr(self, 'tooltips_enabled', False) else ''
+        if getattr(self, 'chk_link', None) is not None:
+            self.chk_link.setToolTip(tip)
+
+    def on_table_font_changed(self, *a):
+        self._tbl_font_size = self.spin_font.value()
+        self._tbl_bold = self.chk_bold.isChecked()
+        s = QSettings('UT61E', 'UT61E_Logger')
+        s.setValue('table_font_size', self._tbl_font_size)
+        s.setValue('table_font_bold', self._tbl_bold)
+        self._apply_table_font()
+
+    def _apply_table_font(self):
+        if not hasattr(self, 'table'):
+            return
+        from PyQt5.QtGui import QFont
+        f = QFont()
+        f.setPointSize(getattr(self, '_tbl_font_size', 10))
+        f.setBold(getattr(self, '_tbl_bold', False))
+        self.table.setFont(f)
+        self.table.horizontalHeader().setFont(f)
+        self._apply_row_markers()
+
     def sync_comments_from_table(self):
         '''Синхронизирует комментарии из таблицы в self.table_records'''
         for i in range(min(len(self.table_records), self.table.rowCount())):
             item = self.table.item(i, self.COL_COMMENT)
             if item:
                 self.table_records[i]['comment'] = item.text()
+            vitem = self.table.item(i, self.COL_VALUE)
+            if vitem:
+                self.table_records[i]['value'] = vitem.text()
 
     # ===== Подключение =====
     def toggle_connection(self):
@@ -2060,6 +2388,7 @@ class MainWindow(QMainWindow):
             self.pending_measurements = []
             for m in pending:
                 self.process_auto_record(m)
+            self._update_linked_row(pending[-1])  # v3.8.0-alpha.3
 
         if not self.measurements:
             return
@@ -2085,6 +2414,7 @@ class MainWindow(QMainWindow):
             self.last_mode_str = current_mode
             # Очищаем график
             self.plot_curve.clear()
+            self._clear_link()  # v3.8.0-alpha.1: смена режима сбрасывает привязку
             return  # Выходим, т.к. measurements очищен
         self.last_mode_str = current_mode
         # === КОНЕЦ ДЕТЕКТОРА ===
@@ -2106,6 +2436,7 @@ class MainWindow(QMainWindow):
                 self.value_label.setStyleSheet('color: #00aa00;')
         
         self.mode_label.setText(f'{self.i18n.tr("mode")}: {latest.mode_str}  |  {self.i18n.tr("unit")}: {latest.display_unit}')
+        self._update_linked_row(latest)  # v3.8.0-alpha.1
         
         # Флаги
         flags = []
@@ -2268,6 +2599,14 @@ class MainWindow(QMainWindow):
         print(f"[DEBUG] Язык переключён на: {self.current_language}")
 
     def retranslate_ui(self):
+        # v3.8.0-alpha.12: перевод привязки и шрифта
+        if getattr(self, 'chk_link', None) is not None:
+            self.chk_link.setText(self._vtr('chk_link'))
+        self._apply_link_tooltip()
+        if getattr(self, 'lbl_font_size', None) is not None:
+            self.lbl_font_size.setText(self._vtr('font_size'))
+        if getattr(self, 'chk_bold', None) is not None:
+            self.chk_bold.setText(self._vtr('bold'))
         # v2.3.17: Синхронизация i18n с текущим языком ПЕРЕД переводом
         # Это гарантирует, что self.i18n.tr() возвращает текст на правильном языке
         if hasattr(self, "current_language"):

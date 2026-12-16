@@ -1,0 +1,28 @@
+android/
+├── README.md
+├── .gitignore
+├── docs/
+│   ├── TRANSFER_MANIFEST.md      # что переносим / исключаем
+│   ├── DEV_CHECKLIST.md          # чек-лист разработки
+│   └── ARCHITECTURE.md           # схема Chaquopy + USB
+├── settings.gradle.kts
+├── build.gradle.kts
+├── gradle.properties
+└── app/
+    ├── build.gradle.kts          # Chaquopy plugin + pip install
+    └── src/main/
+        ├── AndroidManifest.xml   # uses-feature usb.host
+        ├── java/com/rudovich/ut61e/
+        │   ├── MainActivity.kt
+        │   ├── ui/               # Compose-экраны
+        │   ├── usb/UsbTransport.kt
+        │   └── bridge/CoreBridge.kt
+        ├── python/               # ← сюда переносится Python-ядро
+        │   ├── ut61e_core/
+        │   │   ├── protocol.py   # из ut61e_driver.py (парсер)
+        │   │   ├── logic.py      # автозапись/шум/КЗ/сегменты
+        │   │   ├── colors.py     # get_diode_color
+        │   │   ├── presets.py    # пресеты комментариев
+        │   │   └── export.py     # CSV / XLSX
+        │   └── i18n.py           # копия десктопного i18n.py
+        └── res/                  # темы, строки RU/EN, иконки

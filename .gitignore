@@ -84,3 +84,9 @@ bak/
 
 # Release prep / dev tools
 version_manager.py
+
+# Release prep / dev tools / android build
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

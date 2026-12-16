@@ -1,5 +1,22 @@
 # Changelog / Changelog
 
+## [3.8.0] - 2026-12-16
+
+### ✨ Added
+- **Manual reading editing**: double-click the Value cell → enter a number or `OL`, with validation (invalid input is discarded)
+- A manually edited value is shown in italics, extends the Min/Max range and recalculates the diode-mode color
+- **Live link to the selected row (opt-in)**: "Update selected row" checkbox or context menu "Link measurements to row"
+- The linked row updates in real time (value, Min/Max, unit, color) **without creating new records**; row highlight and "Linked to row N" status
+- Overload (`OL`) no longer overwrites the last measured value; the measured value is persisted and included in exports
+- Context menu "Clear manual lock" resumes live updates for the row
+- **Tooltip** for the link checkbox (shown only when tooltips are enabled), translated RU/EN
+- **Table font**: size 6–28 and bold, stored in QSettings, translated RU/EN
+
+### 🔧 Fixed
+- Diode-mode value color is derived from the **current** measurement mode (including editing an `OL` record into a forward voltage)
+- The manual lock is no longer set spuriously during programmatic table updates
+- The link survives table rebuilds, selection changes and measurement stop
+
 ## [3.7.0] - 2026-12-14
 
 ### ✨ Added
