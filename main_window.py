@@ -842,6 +842,9 @@ class ValueDelegate(QStyledItemDelegate):
 from PyQt5.QtWidgets import QSpinBox  # v3.8.0-alpha.13
 
 
+import sys
+
+
 class MainWindow(QMainWindow):
     # Колонки таблицы
     COL_NUM = 0
@@ -855,7 +858,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '3.9.0'
+        self.VERSION = '3.10.0'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []
@@ -3247,3 +3250,557 @@ def _install_session_persistence():
 
 
 _install_session_persistence()
+
+
+# ===== v3.10.0-alpha.12: вкладки с виджетами (fix setTabButton) =====
+def _install_fluent_skin():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_fluent_skin', False):
+        return
+    import os
+    import re as _re
+    import sys
+    import ctypes
+    from ctypes import wintypes
+    from PyQt5.QtCore import Qt, QTimer, QSize
+    from PyQt5.QtGui import (QFont, QFontDatabase, QFontMetrics, QPixmap, QIcon,
+                             QPainter, QPen, QColor, QPalette)
+    from PyQt5.QtWidgets import (QPushButton, QToolButton, QCheckBox, QMenu, QLayout,
+                                 QTabBar, QTabWidget, QSizePolicy, QLabel, QFrame,
+                                 QTextEdit, QTextBrowser, QPlainTextEdit)
+
+    BTN_H = 32
+    TAB_PT = 12
+    TAB_PAD = 26
+    CHIP_WORDS = ('график', 'graph', 'таблица', 'table', 'гистограмма', 'histogram')
+    SIZE_WORDS = ('подключить', 'connect', 'отключить', 'disconnect',
+                  'запись', 'record', 'стоп', 'stop', 'очистить', 'clear',
+                  'плавающее окно', 'floating', 'тёмная тема', 'темная тема',
+                  'светлая тема', 'dark theme', 'light theme',
+                  'записать текущее', 'save current', 'записать ol', 'save ol',
+                  'удалить выбранное', 'delete selected')
+    PLAIN_WORDS = ('подключить', 'connect', 'отключить', 'disconnect',
+                   'очистить', 'clear', 'удалить выбранное', 'delete selected')
+    WIDE_WORDS = ('подключить', 'connect', 'отключить', 'disconnect',
+                  'запись', 'record', 'стоп', 'stop', 'очистить', 'clear')
+
+    def _norm(b):
+        t = (b.text() or '').strip().lower()
+        return _re.sub(r'^[^0-9a-zа-яё]+', '', t).strip()
+
+    def _adv(fm, txt):
+        try:
+            return fm.horizontalAdvance(txt)
+        except AttributeError:
+            return fm.width(txt)
+
+    def _pal(dark):
+        if dark:
+            return dict(text='#f3f3f3', chip='#333333', bord='#6a6a6a',
+                        hov='#3d3d3d', card='#2d2d2d', men='#2b2b2b')
+        return dict(text='#1b1b1b', chip='#f5f6f8', bord='#b6bdc6',
+                    hov='#e9ecf1', card='#ffffff', men='#f9f9f9')
+
+    def _win_qss(dark):
+        c = _pal(dark)
+        return """
+QGroupBox { background: %(card)s; border: 1px solid %(bord)s; border-radius: 8px;
+            margin-top: 10px; padding: 6px; }
+QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 4px; color: %(text)s; }
+QMenu { background: %(men)s; border: 1px solid %(bord)s; border-radius: 8px; padding: 6px; }
+QMenu::item { padding: 8px 22px 8px 14px; border-radius: 5px; color: %(text)s; }
+QMenu::item:selected { background: %(hov)s; }
+QMenu::separator { height: 1px; background: %(bord)s; margin: 5px 8px; }
+QTabWidget::pane { border: none; top: 4px; }
+""" % c
+
+    def _bar_css(dark):
+        c = _pal(dark)
+        return """
+QTabBar#flChipBar { background: transparent; }
+QTabBar#flChipBar::tab { background: %(chip)s; color: %(text)s;
+    border: 1px solid %(bord)s; border-radius: 8px; margin-right: 8px;
+    padding: 0px; min-width: 0px; max-width: 16777215px; }
+QTabBar#flChipBar::tab:selected { background: #3498db; border: 1px solid #2980b9; }
+QTabBar#flChipBar::tab:hover:!selected { background: %(hov)s; }
+""" % c
+
+    def _lbl_css(dark, selected):
+        col = '#ffffff' if selected else ('#f3f3f3' if dark else '#1b1b1b')
+        return ("QLabel { color: %s; background: transparent; border: none;"
+                " padding: 9px %dpx; font-size: %dpt; }" % (col, TAB_PAD, TAB_PT))
+
+    def _menu_btn_qss(dark):
+        c = _pal(dark)
+        return ("QToolButton { background: %(chip)s; color: %(text)s; border: 1px solid %(bord)s;"
+                " border-radius: 6px; padding: 6px 16px; font-size: 10pt; }"
+                "QToolButton:hover { background: %(hov)s; border-color: #3498db; }"
+                "QToolButton:pressed { background: #3498db; color: #ffffff; }"
+                "QToolButton::menu-indicator { image: none; width: 0px; }") % c
+
+    def _menu_icon(dark):
+        pm = QPixmap(18, 18)
+        pm.fill(Qt.transparent)
+        pt = QPainter(pm)
+        pen = QPen(QColor('#f3f3f3' if dark else '#1b1b1b'))
+        pen.setWidth(2)
+        pen.setCapStyle(Qt.RoundCap)
+        pt.setPen(pen)
+        for y in (5, 9, 13):
+            pt.drawLine(3, y, 15, y)
+        pt.end()
+        return QIcon(pm)
+
+    def _texts(self):
+        en = getattr(self, 'current_language', 'ru') == 'en'
+        tips = getattr(self, '_fl_tips', None)
+        on = bool(tips.isChecked()) if tips is not None else False
+        mark = '\u2611' if on else '\u2610'
+        return {
+            'btn': 'Menu' if en else 'Меню',
+            'lang': 'Switch language \u2192 Русский' if en else 'Сменить язык \u2192 English',
+            'tips': ('Tooltips   ' if en else 'Подсказки   ') + mark,
+            'about': 'About' if en else 'О программе',
+        }
+
+    def _scan(self):
+        lang = about = tips = theme = None
+        sized = []
+        for b in self.findChildren(QPushButton) + self.findChildren(QToolButton):
+            if b.objectName() == 'fluentMore':
+                continue
+            t = _norm(b)
+            if not t:
+                continue
+            if lang is None and 'ru' in t and 'en' in t:
+                lang = b
+            if about is None and ('о программе' in t or t.startswith('about')):
+                about = b
+            if t.startswith(CHIP_WORDS):
+                continue
+            if t.startswith(SIZE_WORDS):
+                sized.append(b)
+                if 'тем' in t or 'theme' in t:
+                    theme = b
+        for c in self.findChildren(QCheckBox):
+            t = (c.text() or '').lower()
+            if 'подсказ' in t or 'tooltip' in t:
+                tips = c
+        return lang, about, tips, theme, sized
+
+    def _row_layout(w):
+        par = w.parentWidget()
+        while par is not None:
+            cands = [l for l in par.findChildren(QLayout) if l.indexOf(w) >= 0]
+            for l in cands:
+                if hasattr(l, 'insertWidget'):
+                    return l
+            if cands:
+                return cands[0]
+            par = par.parentWidget()
+        return None
+
+    def _skin(self):
+        fams = set(QFontDatabase().families())
+        fam = ('Segoe UI Variable Text' if 'Segoe UI Variable Text' in fams
+               else ('Segoe UI' if 'Segoe UI' in fams else self.font().family()))
+        self.setFont(QFont(fam, 10))
+        qss = _win_qss(bool(getattr(self, '_dark_theme', True)))
+        ADcls = globals().get('AboutDialog')
+        if ADcls is not None:
+            qss += "\nAboutDialog QTabBar::tab { padding: 0px; border-radius: 6px; }"
+        self.setStyleSheet(qss)
+
+    def _sizes(self, sized):
+        dark = bool(getattr(self, '_dark_theme', True))
+        c = _pal(dark)
+        for b in sized:
+            if not hasattr(b, '_fl_base_qss'):
+                b._fl_base_qss = b.styleSheet()
+            t = _norm(b)
+            extra = ("\nQPushButton, QToolButton { padding: 6px 16px; border-radius: 6px;"
+                     " border: 1px solid %s; }" % c['bord'])
+            if t.startswith(PLAIN_WORDS):
+                extra += ("\nQPushButton, QToolButton { background: %s; color: %s; }"
+                          % (c['chip'], c['text']))
+            b.setStyleSheet(b._fl_base_qss + extra)
+            b.setFixedHeight(BTN_H)
+            f = b.font()
+            f.setPointSize(10)
+            b.setFont(f)
+            if t.startswith(WIDE_WORDS):
+                b.setMinimumWidth(120)
+
+    def _recolor(self, bar):
+        dark = bool(getattr(self, '_dark_theme', True))
+        cur = bar.currentIndex()
+        for i, lab in getattr(bar, '_fl_labels', {}).items():
+            try:
+                lab.setStyleSheet(_lbl_css(dark, i == cur))
+            except RuntimeError:
+                pass
+
+    def _tabs(self):
+        dark = bool(getattr(self, '_dark_theme', True))
+        self._fl_tabs = []
+        for tw in self.findChildren(QTabWidget):
+            bar = tw.tabBar()
+            if bar is None or bar.count() == 0:
+                continue
+            meta = getattr(bar, '_fl_meta', {})
+            chips = {}
+            for i in range(bar.count()):
+                t = bar.tabText(i) or ''
+                low = t.lower()
+                if t and any(w in low for w in CHIP_WORDS):
+                    chips[i] = t
+                elif i in meta:
+                    chips[i] = meta[i]
+            if not chips:
+                continue
+            bar.setObjectName('flChipBar')
+            bar._fl_meta = chips
+            bar.setStyleSheet(_bar_css(dark))
+            bar.setExpanding(False)
+            bar.setDrawBase(False)
+            bar.setElideMode(Qt.ElideNone)
+            bar.setUsesScrollButtons(False)
+            bar.setDocumentMode(False)
+            cur = tw.currentIndex()
+            labels = {}
+            for i, txt in chips.items():
+                lab = QLabel(txt, bar)
+                lab.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+                lab.setAlignment(Qt.AlignCenter)
+                f = lab.font()
+                f.setPointSize(TAB_PT)
+                lab.setFont(f)
+                fb = QFont(f)
+                fb.setBold(True)
+                lab.setMinimumWidth(_adv(QFontMetrics(fb), txt) + TAB_PAD * 2 + 18)
+                lab.setStyleSheet(_lbl_css(dark, i == cur))
+                try:
+                    bar.setTabButton(i, QTabBar.LeftSide, lab)
+                except Exception as e:
+                    print('[DEBUG tab] setTabButton failed:', e)
+                    lab.deleteLater()
+                    bar.setTabText(i, txt)
+                    continue
+                bar.setTabText(i, '')
+                bar.setTabIcon(i, QIcon())
+                labels[i] = lab
+            bar._fl_labels = labels
+            if not getattr(bar, '_fl_hooked', False):
+                bar.currentChanged.connect(lambda _i, b=bar: _recolor(self, b))
+                bar._fl_hooked = True
+            self._fl_tabs.append((tw, bar))
+
+    def _fit(self):
+        for tw, bar in getattr(self, '_fl_tabs', []):
+            try:
+                if bar.count() == 0:
+                    continue
+                need = sum(bar.tabSizeHint(i).width() for i in range(bar.count()))
+                need += 8 * bar.count() + 20
+                if bar.minimumWidth() < need:
+                    bar.setMinimumWidth(need)
+                    tw.setMinimumWidth(need + 24)
+                    par = tw.parentWidget()
+                    if par is not None and par.layout() is not None:
+                        par.layout().activate()
+                    bar.updateGeometry()
+                for i, lab in getattr(bar, '_fl_labels', {}).items():
+                    print('[DEBUG tab] "%s" rect=%d label=%d' %
+                          (lab.text(), bar.tabRect(i).width(), lab.sizeHint().width()))
+            except Exception as e:
+                print('[DEBUG tab] fit error:', e)
+
+    def _refresh(self):
+        dark = bool(getattr(self, '_dark_theme', True))
+        t = _texts(self)
+        btn = getattr(self, '_fl_more', None)
+        if btn is not None:
+            btn.setText(t['btn'])
+            btn.setIcon(_menu_icon(dark))
+            btn.setIconSize(QSize(18, 18))
+            btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            btn.setVisible(True)
+            btn.setStyleSheet(_menu_btn_qss(dark))
+        for a, k in ((getattr(self, '_fl_a_lang', None), 'lang'),
+                     (getattr(self, '_fl_a_tips', None), 'tips'),
+                     (getattr(self, '_fl_a_about', None), 'about')):
+            if a is not None:
+                a.setText(t[k])
+        for w in (getattr(self, '_fl_lang', None),
+                  getattr(self, '_fl_about', None),
+                  getattr(self, '_fl_tips', None)):
+            if w is not None:
+                w.setVisible(False)
+
+    def _build_menu(self, lang, about, tips, theme):
+        self._fl_lang, self._fl_about, self._fl_tips = lang, about, tips
+        anchor = theme or about or lang or tips
+        if anchor is None:
+            return
+        lay = _row_layout(anchor)
+        if lay is None:
+            return
+        btn = QToolButton(self)
+        btn.setObjectName('fluentMore')
+        btn.setPopupMode(QToolButton.InstantPopup)
+        btn.setFocusPolicy(Qt.NoFocus)
+        btn.setCursor(Qt.PointingHandCursor)
+        btn.setFixedHeight(BTN_H)
+        btn.setMinimumWidth(118)
+        m = QMenu(btn)
+        t = _texts(self)
+        self._fl_a_lang = m.addAction(t['lang'])
+        self._fl_a_tips = m.addAction(t['tips'])
+        m.addSeparator()
+        self._fl_a_about = m.addAction(t['about'])
+        self._fl_a_lang.triggered.connect(lambda: lang.click() if lang else None)
+        self._fl_a_tips.triggered.connect(lambda: tips.toggle() if tips else None)
+        self._fl_a_about.triggered.connect(lambda: about.click() if about else None)
+        btn.setMenu(m)
+        i = lay.indexOf(anchor)
+        if hasattr(lay, 'insertWidget') and i >= 0:
+            lay.insertWidget(i + 1, btn)
+        else:
+            lay.addWidget(btn)
+        self._fl_more = btn
+        if tips is not None:
+            tips.toggled.connect(lambda v: self._fl_a_tips.setText(_texts(self)['tips']))
+
+    def _round_corners(self):
+        if os.name != 'nt':
+            return
+        try:
+            if sys.getwindowsversion().build < 22000:
+                return
+            dwm = ctypes.windll.dwmapi
+            dwm.DwmSetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD,
+                                                  ctypes.c_void_p, wintypes.DWORD]
+            v = ctypes.c_int(2)
+            dwm.DwmSetWindowAttribute(wintypes.HWND(int(self.winId())), 33,
+                                      ctypes.byref(v), ctypes.sizeof(v))
+        except Exception:
+            pass
+
+    def _apply_all(self):
+        lang, about, tips, theme, sized = _scan(self)
+        _skin(self)
+        if getattr(self, '_fl_more', None) is None:
+            _build_menu(self, lang, about, tips, theme)
+        _sizes(self, sized)
+        _tabs(self)
+        _refresh(self)
+        QTimer.singleShot(0, lambda: _fit(self))
+        QTimer.singleShot(300, lambda: _fit(self))
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        try:
+            _apply_all(self)
+            QTimer.singleShot(0, lambda: _round_corners(self))
+        except Exception as e:
+            print('[DEBUG fluent] init error:', e)
+
+    MW.__init__ = __init__
+
+    orig_theme = getattr(MW, 'apply_theme', None)
+    if orig_theme is not None:
+        def apply_theme(self, dark, *a, **kw):
+            orig_theme(self, dark, *a, **kw)
+            try:
+                _apply_all(self)
+            except Exception as e:
+                print('[DEBUG fluent] theme error:', e)
+        MW.apply_theme = apply_theme
+
+    orig_rt = getattr(MW, 'retranslate_ui', None)
+    if orig_rt is not None:
+        def retranslate_ui(self, *a, **kw):
+            orig_rt(self, *a, **kw)
+            try:
+                _apply_all(self)
+            except Exception as e:
+                print('[DEBUG fluent] retranslate error:', e)
+        MW.retranslate_ui = retranslate_ui
+
+    orig_resize = getattr(MW, 'resizeEvent', None)
+
+    def resizeEvent(self, e):
+        if orig_resize is not None:
+            orig_resize(self, e)
+        else:
+            super(MW, self).resizeEvent(e)
+        try:
+            _fit(self)
+        except Exception:
+            pass
+
+    MW.resizeEvent = resizeEvent
+    MW._fluent_skin = True
+
+    AD = globals().get('AboutDialog')
+    if AD is not None and not getattr(AD, '_fl_about_fixed', False):
+        orig_ad = AD.__init__
+
+        def ad_init(self, *a, **kw):
+            orig_ad(self, *a, **kw)
+            try:
+                par = self.parent()
+                dark = bool(getattr(par, '_dark_theme', True)) if par is not None else False
+                surf = '#2b2b2b' if dark else '#f5f6f8'
+                txtc = '#e8e8e8' if dark else '#333333'
+                bord = '#4a4a4a' if dark else '#d8dde3'
+                f = self.font()
+                f.setPointSize(9)
+                self.setFont(f)
+                self.setMinimumWidth(680)
+                self._fl_dark = dark
+                mw = globals().get('MainWindow')
+                if mw is not None and hasattr(mw, '_about_tabs'):
+                    mw._about_tabs(self, dark)
+                box_qss = ("background: %s; color: %s; border: 1px solid %s;"
+                           " border-radius: 6px; padding: 14px 18px;" % (surf, txtc, bord))
+                for w in (self.findChildren(QTextEdit) + self.findChildren(QTextBrowser)
+                          + self.findChildren(QPlainTextEdit)):
+                    w.setStyleSheet(box_qss)
+                    pal = w.palette()
+                    pal.setColor(QPalette.Base, QColor(surf))
+                    pal.setColor(QPalette.Text, QColor(txtc))
+                    w.setPalette(pal)
+                    try:
+                        w.document().setDocumentMargin(12)
+                    except Exception:
+                        pass
+                inner = set()
+                for fr in self.findChildren(QFrame):
+                    if 'background' in (fr.styleSheet() or ''):
+                        fr.setStyleSheet("QFrame { background: %s; border: 1px solid %s;"
+                                         " border-radius: 6px; padding: 12px 16px; }"
+                                         % (surf, bord))
+                        lay = fr.layout()
+                        if lay is not None:
+                            lay.setContentsMargins(18, 14, 18, 14)
+                            lay.setSpacing(8)
+                        for lbl in fr.findChildren(QLabel):
+                            inner.add(lbl)
+                            lbl.setStyleSheet((lbl.styleSheet() or '') +
+                                              "\nQLabel { color: %s; background: transparent;"
+                                              " border: none; padding: 6px 4px; }" % txtc)
+                for lbl in self.findChildren(QLabel):
+                    if lbl in inner:
+                        continue
+                    if len(lbl.text() or '') > 80 or 'background' in (lbl.styleSheet() or ''):
+                        lbl.setStyleSheet(box_qss)
+                        lbl.setContentsMargins(8, 8, 8, 8)
+            except Exception as e:
+                print('[DEBUG fluent] about fix:', e)
+
+        AD.__init__ = ad_init
+        AD._fl_about_fixed = True
+
+
+_install_fluent_skin()
+
+
+# ===== v3.10.0-alpha.15: нативные вкладки About =====
+def _fix_about_tabs_native():
+    AD = globals().get('AboutDialog')
+    if AD is None or getattr(AD, '_fl_about_native', False):
+        return
+    from PyQt5.QtCore import Qt, QTimer
+    from PyQt5.QtGui import QFont, QFontMetrics
+    from PyQt5.QtWidgets import QTabWidget, QTabBar, QLabel
+
+    def _adv(fm, t):
+        try:
+            return fm.horizontalAdvance(t)
+        except AttributeError:
+            return fm.width(t)
+
+    def _fix(dlg):
+        try:
+            par = dlg.parent()
+            dark = bool(getattr(par, '_dark_theme', True)) if par is not None else False
+            text_c = '#f3f3f3' if dark else '#1b1b1b'
+            chip = '#333333' if dark else '#f5f6f8'
+            bord = '#6a6a6a' if dark else '#b6bdc6'
+            hov = '#3d3d3d' if dark else '#e9ecf1'
+            for tw in dlg.findChildren(QTabWidget):
+                bar = tw.tabBar()
+                if bar is None or bar.count() == 0:
+                    continue
+                for i in range(bar.count()):
+                    if not (bar.tabText(i) or ''):
+                        txt = ''
+                        for pos in (QTabBar.LeftSide, QTabBar.RightSide):
+                            w = bar.tabButton(i, pos)
+                            if isinstance(w, QLabel) and w.text():
+                                txt = w.text()
+                                break
+                        if not txt:
+                            meta = getattr(bar, '_fl_ab_meta', None) or getattr(bar, '_fl_meta', None) or {}
+                            txt = meta.get(i, '')
+                        if txt:
+                            bar.setTabText(i, txt)
+                    for pos in (QTabBar.LeftSide, QTabBar.RightSide):
+                        if bar.tabButton(i, pos) is not None:
+                            bar.setTabButton(i, pos, None)
+                bar.setObjectName('flAboutNative')
+                f = bar.font()
+                f.setPointSize(9)
+                bar.setFont(f)
+                fb = QFont(f)
+                fb.setBold(True)
+                fm = QFontMetrics(fb)
+                widest = 0
+                for i in range(bar.count()):
+                    widest = max(widest, _adv(fm, bar.tabText(i) or ''))
+                content = widest + 14
+                bar.setStyleSheet("""
+QTabBar#flAboutNative { background: transparent; }
+QTabBar#flAboutNative::tab { background: %s; color: %s;
+    border: 1px solid %s; border-radius: 6px; margin-right: 6px;
+    padding: 7px 14px; font-size: 9pt;
+    min-width: %dpx; max-width: 16777215px; min-height: 24px; }
+QTabBar#flAboutNative::tab:selected { background: #3498db; color: #ffffff;
+    border: 1px solid #2980b9; }
+QTabBar#flAboutNative::tab:hover:!selected { background: %s; }
+""" % (chip, text_c, bord, content, hov))
+                tw.setStyleSheet("QTabWidget::pane { border: none; top: 4px; }")
+                bar.setExpanding(False)
+                bar.setDrawBase(False)
+                bar.setElideMode(Qt.ElideNone)
+                bar.setUsesScrollButtons(True)
+                bar.setDocumentMode(False)
+                need = (content + 30) * max(1, bar.count()) + 24
+                bar.setMinimumWidth(need)
+                tw.setMinimumWidth(need + 24)
+                if dlg.minimumWidth() < max(need + 80, 700):
+                    dlg.setMinimumWidth(max(need + 80, 700))
+                bar.updateGeometry()
+                tw.updateGeometry()
+                for i in range(bar.count()):
+                    print('[DEBUG about2] "%s" rect=%d hint=%d' %
+                          (bar.tabText(i), bar.tabRect(i).width(),
+                           bar.tabSizeHint(i).width()))
+        except Exception as e:
+            print('[DEBUG about2] error:', e)
+
+    orig_ad_init = AD.__init__
+
+    def ad_init(self, *a, **kw):
+        orig_ad_init(self, *a, **kw)
+        _fix(self)
+        QTimer.singleShot(0, lambda: _fix(self))
+
+    AD.__init__ = ad_init
+    AD._fl_about_native = True
+
+
+_fix_about_tabs_native()

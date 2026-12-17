@@ -1,5 +1,20 @@
 # Changelog / Changelog
 
+## [3.10.0] - 2026-12-17
+
+### ✨ Added
+- **Windows 11 style interface**: Segoe UI Variable font, system accent color, rounded cards and menus, rounded window corners (DWM)
+- **"Menu" button in the top-right corner** with an icon: language switch, tooltips toggle, About — these controls were removed from the toolbar
+- The language item shows the **target language**: "Сменить язык → English" / "Switch language → Русский"
+- Tooltip state is shown as ☑/☐ to the right of the label; all menu items are left-aligned
+- **Graph / Table tabs** styled as pills: the selected one uses a blue background with white text, 12pt font
+
+### 🔧 Fixed
+- Graph / Table tab labels are fully visible, no clipping
+- About dialog: equal-width tabs with full labels, padding added to the description block, text readable in dark theme
+- Disconnect, Clear, Clear table and Delete selected buttons now have visible borders
+- Uniform height and padding for toolbar and table-panel buttons
+
 ## [3.9.0] - 2026-12-16
 
 ### ✨ Added

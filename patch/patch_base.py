@@ -181,3 +181,12 @@ class Patch:
             self._log(f"   Бэкапы в папке: bak/")
         
         return fail_count == 0
+
+# ===== Дополнение: метод warn для Patch =====
+if 'Patch' in globals() and not hasattr(Patch, 'warn'):
+    def _patch_warn(self, msg):
+        try:
+            self.info('WARN: ' + str(msg))
+        except Exception:
+            print('[WARN]', msg)
+    Patch.warn = _patch_warn
