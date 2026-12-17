@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
-# Spec для сборки UT61E+ Data Logger v3.8.1-alpha.1
-# Fix numpy C-extensions: UPX отключён, numpy собирается полностью.
+# Spec для сборки UT61E+ Data Logger v3.9.0
+# numpy-fix: UPX отключён, numpy собирается полностью (collect_all).
 from PyInstaller.utils.hooks import collect_all
 
 _np_datas, _np_binaries, _np_hidden = collect_all('numpy')
@@ -42,7 +42,7 @@ pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
 exe = EXE(
     pyz, a.scripts, a.binaries, a.zipfiles, a.datas, [],
-    name='UT61E_Logger_v3.8.1-alpha.1',
+    name='UT61E_Logger_v3.9.0',
     debug=False, bootloader_ignore_signals=False, strip=False,
     upx=False,
     upx_exclude=[], runtime_tmpdir=None,

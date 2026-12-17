@@ -90,3 +90,11 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+
+# Session data (portable)
+last_session.json
+last_session.json.tmp
+
+# Release prep / dev tools / runtime data
+debug_log.txt
+run_debug.bat

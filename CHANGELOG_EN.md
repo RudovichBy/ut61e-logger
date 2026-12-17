@@ -1,5 +1,18 @@
 # Changelog / Changelog
 
+## [3.9.0] - 2026-12-16
+
+### ✨ Added
+- **Table persistence between runs**: JSON session `last_session.json` stored next to the EXE (portable mode)
+- **Autosave** every 3 seconds when data changes, plus a forced save on window close
+- **Atomic write** (temp file → replace) — the session file cannot be corrupted by a crash mid-save
+- **Restore on request**: startup prompt "Saved table found: N records. Restore it?" (RU/EN)
+- All record fields are stored, including mode and the manual-edit flag → diode colors and italics are restored
+- "Clear table" silently removes the saved session
+
+### 🔧 Fixed
+- **EXE build**: fixed "Importing the numpy C-extensions failed" on some PCs — UPX compression disabled, numpy fully collected (`collect_all`), hidden imports added for numpy 1.x and 2.x
+
 ## [3.8.0] - 2026-12-16
 
 ### ✨ Added

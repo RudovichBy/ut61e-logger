@@ -855,7 +855,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '3.8.0'
+        self.VERSION = '3.9.0'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []
@@ -3070,3 +3070,180 @@ class MainWindow(QMainWindow):
                 pass
         
         event.accept()
+
+
+# ===== v3.9.0-alpha.1: JSON-сессия таблицы =====
+def _install_session_persistence():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_session_persistence', False):
+        return
+    import os
+    import sys
+    import json
+    from datetime import datetime
+    from PyQt5.QtCore import QTimer
+    from PyQt5.QtWidgets import QMessageBox
+
+    SESSION_FORMAT = 1
+    FILENAME = 'last_session.json'
+
+    def _session_path(self):
+        if getattr(sys, 'frozen', False):
+            base = os.path.dirname(sys.executable)
+        else:
+            base = os.path.dirname(os.path.abspath(__file__))
+        return os.path.join(base, FILENAME)
+
+    def _snapshot(self):
+        try:
+            if hasattr(self, 'sync_comments_from_table'):
+                self.sync_comments_from_table()
+        except Exception:
+            pass
+        out = []
+        for r in (getattr(self, 'table_records', None) or []):
+            out.append({
+                'num': r.get('num'),
+                'value': r.get('value', ''),
+                'unit': r.get('unit', ''),
+                'mode': r.get('mode'),
+                'min': r.get('min'),
+                'max': r.get('max'),
+                'comment': r.get('comment', '') or '',
+                'manual': bool(r.get('manual', False)),
+            })
+        return out
+
+    def _save_session(self, force=False):
+        if getattr(self, '_table_loading', False):
+            return
+        if getattr(self, '_session_restoring', False):
+            return
+        try:
+            records = _snapshot(self)
+            payload = json.dumps(records, ensure_ascii=False, sort_keys=True)
+            if not force and payload == getattr(self, '_session_last_payload', None):
+                return
+            path = _session_path(self)
+            if not records:
+                if os.path.exists(path):
+                    try:
+                        os.remove(path)
+                    except Exception:
+                        pass
+                self._session_last_payload = payload
+                return
+            doc = {
+                'format': SESSION_FORMAT,
+                'app_version': getattr(self, 'VERSION', ''),
+                'saved_at': datetime.now().isoformat(timespec='seconds'),
+                'records': records,
+            }
+            tmp = path + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(doc, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, path)
+            self._session_last_payload = payload
+        except Exception as e:
+            print(f"[DEBUG session] save error: {e}")
+
+    def _load_session(self):
+        path = _session_path(self)
+        if not os.path.exists(path):
+            return None
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                doc = json.load(f)
+            if not isinstance(doc, dict):
+                return None
+            recs = doc.get('records') or []
+            if not isinstance(recs, list) or not recs:
+                return None
+            return recs
+        except Exception as e:
+            print(f"[DEBUG session] load error: {e}")
+            return None
+
+    def _restore_records(self, recs):
+        self._session_restoring = True
+        try:
+            clean = []
+            for i, r in enumerate(recs, 1):
+                if not isinstance(r, dict):
+                    continue
+                clean.append({
+                    'num': r.get('num', i),
+                    'value': str(r.get('value', '')),
+                    'unit': r.get('unit', '') or '',
+                    'mode': r.get('mode'),
+                    'min': r.get('min'),
+                    'max': r.get('max'),
+                    'comment': r.get('comment', '') or '',
+                    'manual': bool(r.get('manual', False)),
+                })
+            self.table_records = clean
+            self.active_record_index = None
+            self.recorded_for_segment = False
+            if hasattr(self, 'refresh_table'):
+                self.refresh_table()
+            self._session_last_payload = json.dumps(
+                _snapshot(self), ensure_ascii=False, sort_keys=True)
+        finally:
+            self._session_restoring = False
+
+    def _start_autosave(self):
+        if getattr(self, '_session_timer', None) is not None:
+            return
+        t = QTimer(self)
+        t.setInterval(3000)
+        t.timeout.connect(lambda: _save_session(self))
+        t.start()
+        self._session_timer = t
+
+    def _ask_restore(self):
+        recs = _load_session(self)
+        if recs:
+            lang = getattr(self, 'current_language', 'ru')
+            if lang == 'en':
+                title = 'Restore session'
+                text = f'Saved table found: {len(recs)} records.\nRestore it?'
+            else:
+                title = 'Восстановление сессии'
+                text = f'Найдена сохранённая таблица: {len(recs)} записей.\nВосстановить?'
+            ans = QMessageBox.question(self, title, text,
+                                       QMessageBox.Yes | QMessageBox.No,
+                                       QMessageBox.Yes)
+            if ans == QMessageBox.Yes:
+                _restore_records(self, recs)
+                print(f"[DEBUG session] restored {len(recs)} records")
+        _start_autosave(self)
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        self._session_timer = None
+        self._session_last_payload = None
+        QTimer.singleShot(400, lambda: _ask_restore(self))
+
+    MW.__init__ = __init__
+
+    orig_close = getattr(MW, 'closeEvent', None)
+
+    def closeEvent(self, event):
+        try:
+            _save_session(self, force=True)
+        except Exception:
+            pass
+        if orig_close is not None:
+            orig_close(self, event)
+        else:
+            event.accept()
+
+    MW.closeEvent = closeEvent
+    MW._session_path = _session_path
+    MW._save_session = _save_session
+    MW._session_persistence = True
+
+
+_install_session_persistence()
