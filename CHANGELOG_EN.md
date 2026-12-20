@@ -1,5 +1,32 @@
 # Changelog / Changelog
 
+All significant changes to the project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/lang/en/).
+
+## [3.11.0] - 2026-12-19
+
+### ✨ Added
+- **Reference table comparison**: import a reference CSV/XLSX (same format as the app export) with a matching preview
+- Combined matching key: point name (comment) → row number → position; duplicate names are disambiguated by number
+- Per-row tolerances: absolute (`0.05`), percent (`5%`), range (`0.55..0.75`) plus a global default tolerance
+- Statuses: OK / WARN (near limit) / FAIL / UNIT (unit mismatch) / N/A (no pair, orange highlight) / AMBIG
+- Row highlighting and tooltips with **separate verdicts for units and for readings** — it is clear what exactly differs
+- Summary bar above the table, a "stale" flag when data changes, Recalculate / Reset buttons
+- Report export to CSV/XLSX: colored statuses, a Summary sheet listing reference points that were not measured
+- Menu items: compare / recalculate / reset / export report (RU/EN)
+- **Unit dropdown** in the Unit column: Ω, kΩ, MΩ, V, mV, μV, A, mA, μA, nA, Hz, kHz, MHz, F, μF, nF, pF, °C, °F, %, dB, dBm, H, mH, μH (editable list)
+
+### 🔧 Fixed
+- Manual unit edits are persisted: the change reaches the table, `last_session.json`, CSV/XLSX export and reference comparison
+- Manually entered readings are shown in regular font — italics for manual values removed
+- Units are no longer overwritten from the latest measurement when a reading is edited manually
+- Unit-aware comparison: the `Ω` symbol is no longer stripped during normalization — a unit mismatch now yields UNIT instead of a false numeric comparison (`1.1 MΩ` vs `1.13 Ω`)
+- Manually entered values are compared as numbers; recursion and freezing during manual cell editing are resolved
+- Reference import dialog: columns aligned, a Unit column added, full RU/EN localization
+- Comparison tooltips are translated when the interface language changes
+
 ## [3.10.0] - 2026-12-17
 
 ### ✨ Added

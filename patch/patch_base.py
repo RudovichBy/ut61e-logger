@@ -94,6 +94,7 @@ class Patch:
             return True
         
         try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(src, dst)
             self._log(f"[OK]   Бэкап создан: bak/{bak_name}")
             return True

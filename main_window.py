@@ -837,6 +837,32 @@ class ValueDelegate(QStyledItemDelegate):
             finally:
                 mw._value_commit = False
 
+class UnitDelegate(QStyledItemDelegate):
+    """Редактор ячейки единиц: выпадающий список (v3.11.0-alpha.24)"""
+    UNITS = ['Ω', 'kΩ', 'MΩ', 'V', 'mV', 'μV', 'A', 'mA', 'μA', 'uA', 'nA',
+             'Hz', 'kHz', 'MHz', 'F', 'mF', 'μF', 'uF', 'nF', 'pF',
+             '°C', '°F', '%', 'dB', 'dBm', 'H', 'mH', 'μH', 'B', 'NCV']
+
+    def createEditor(self, parent, option, index):
+        from PyQt5.QtWidgets import QComboBox
+        combo = QComboBox(parent)
+        combo.addItems(self.UNITS)
+        combo.setEditable(True)
+        combo.setInsertPolicy(QComboBox.NoInsert)
+        return combo
+
+    def setEditorData(self, editor, index):
+        value = index.data(Qt.DisplayRole) or ''
+        idx = editor.findText(str(value))
+        if idx >= 0:
+            editor.setCurrentIndex(idx)
+        else:
+            editor.setEditText(str(value))
+
+    def setModelData(self, editor, model, index):
+        model.setData(index, editor.currentText(), Qt.EditRole)
+
+
 
 
 from PyQt5.QtWidgets import QSpinBox  # v3.8.0-alpha.13
@@ -858,7 +884,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '3.10.0'
+        self.VERSION = '3.11.0'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []
@@ -902,9 +928,8 @@ class MainWindow(QMainWindow):
         if os.path.exists(icon_path):
             from PyQt5.QtGui import QIcon
             self.setWindowIcon(QIcon(icon_path))
-            print(f"[DEBUG] Иконка загружена: {icon_path}")
         else:
-            print(f"[DEBUG] Иконка не найдена: {icon_path}")
+            pass
         self.setMinimumSize(1100, 800)
 
         self.init_ui()
@@ -939,15 +964,11 @@ class MainWindow(QMainWindow):
             'btn_export_xlsx': 'tip_export_xlsx',
         }
         
-        success_count = 0
-        fail_count = 0
         
         for attr_name, tip_key in tooltips_map.items():
             try:
                 widget = getattr(self, attr_name, None)
                 if widget is None:
-                    print(f"[DEBUG] ⚠️  {attr_name} = None")
-                    fail_count += 1
                     continue
                 
                 tip_text = self.i18n.tr(tip_key)
@@ -956,16 +977,11 @@ class MainWindow(QMainWindow):
                 # Активируем hover для показа tooltip
                 widget.setAttribute(Qt.WA_Hover, True)
                 
-                success_count += 1
                 
-                if success_count <= 3:
-                    print(f"[DEBUG] ✅ {attr_name}: '{tip_text[:50]}...'")
                     
-            except Exception as e:
-                print(f"[DEBUG] ❌ Ошибка для {attr_name}: {e}")
-                fail_count += 1
+            except Exception:
+                pass
         
-        print(f"[DEBUG] setup_tooltips() завершён: успешно={success_count}, ошибок={fail_count}")
 
 
     def init_ui(self):
@@ -985,7 +1001,6 @@ class MainWindow(QMainWindow):
         self.chk_tooltips.stateChanged.connect(self.on_tooltips_toggled)
         # v3.4.7: Скрываем подсказки при запуске, если чекбокс выключен
         self.on_tooltips_toggled(False)  # По умолчанию выключен
-        self.chk_tooltips.stateChanged.connect(self.on_tooltips_toggled)
         if self.tooltips_enabled: self.chk_tooltips.setToolTip(self.i18n.tr('tip_toggle_tooltips'))
         self.btn_lang.setStyleSheet('padding: 5px 10px;')
         self.btn_lang.clicked.connect(self.toggle_language)
@@ -1269,6 +1284,7 @@ class MainWindow(QMainWindow):
 
         # Таблица
         self.table = QTableWidget()
+        self.table.setItemDelegateForColumn(self.COL_UNIT, UnitDelegate(self))
         self.table.setColumnCount(6)
         self.table.setHorizontalHeaderLabels([
             self.i18n.tr('col_number'),
@@ -1350,15 +1366,12 @@ class MainWindow(QMainWindow):
     def on_noise_threshold_changed(self, value):
         # Округляем до 3 знаков после запятой для избежания ошибок float
         self.noise_threshold = round(value, 3)
-        print(f"[DEBUG] Порог шума установлен: {self.noise_threshold} V")
 
     def on_sc_threshold_cont_changed(self, value):
         self.short_circuit_threshold_cont = round(value, 1)
-        print(f"[DEBUG] Порог КЗ прозвонки установлен: {self.short_circuit_threshold_cont} Ohm")
 
     def on_sc_threshold_diode_changed(self, value):
         self.short_circuit_threshold_diode = round(value, 2)
-        print(f"[DEBUG] Порог КЗ диода установлен: {self.short_circuit_threshold_diode} V")
 
     def reset_auto_record_state(self):
         self.stabilization_start = None
@@ -1434,34 +1447,23 @@ class MainWindow(QMainWindow):
             return True
         
         # Отладка
-        if not hasattr(self, '_noise_debug_counter'):
-            self._noise_debug_counter = 0
-        self._noise_debug_counter += 1
         
         # ИСКЛЮЧАЕМ РЕЖИМЫ DIDOE И CONT из детектора шума
         # В этих режимах малые значения являются нормальными показаниями
         excluded_modes = {'DIDOE', 'CONT'}
         if hasattr(self, 'last_mode_str') and self.last_mode_str in excluded_modes:
-            if self._noise_debug_counter % 100 == 0:
-                print(f"[DEBUG is_noise] Режим {self.last_mode_str} исключён из детектора шума")
             return False
         
         # ДЕТЕКТОР ШУМА РАБОТАЕТ ТОЛЬКО ДЛЯ НАПРЯЖЕНИЯ
         voltage_units = {'V', 'mV'}
         
-        if self._noise_debug_counter % 50 == 0:
-            print(f"[DEBUG is_noise] Проверка #{self._noise_debug_counter}: value={value:.6f}, unit='{unit}', threshold={self.noise_threshold}")
         
         if unit not in voltage_units:
-            if self._noise_debug_counter % 100 == 0:
-                print(f"[DEBUG is_noise] Единица '{unit}' не является напряжением - шум не определяем")
             return False
         
         abs_val = abs(value)
         is_noise = abs_val < self.noise_threshold
         
-        if is_noise and self._noise_debug_counter % 20 == 0:
-            print(f"[DEBUG is_noise] Обнаружен шум: {value:.6f} < {self.noise_threshold}")
         
         return is_noise
 
@@ -1512,7 +1514,6 @@ class MainWindow(QMainWindow):
             # Текущее значение — шум
             if self.last_recorded_value is not None and not self.is_noise(self.last_recorded_value, measurement.display_unit):
                 # Предыдущее было реальным, текущее — шум → это фактически "убирание щупов"
-                print(f"[DEBUG] Обнаружен шум после реального измерения: {v:.6f} {measurement.display_unit}")
                 self.segment_values = []
                 self.recorded_for_segment = False
                 self.active_record_index = None
@@ -1528,7 +1529,6 @@ class MainWindow(QMainWindow):
         if self.last_was_ol:
             # ПРОВЕРКА ШУМА ПРИ НАЧАЛЕ СЕГМЕНТА
             if is_current_noise:
-                print(f"[DEBUG] Начало сегмента с шумом: {v:.6f} {measurement.display_unit} - игнорируем")
                 return
             
             self.ol_start_time = None
@@ -1541,13 +1541,11 @@ class MainWindow(QMainWindow):
             if self.auto_record_enabled:
                 self.auto_record_state = 'stabilizing'
                 self.update_auto_state_label()
-            print(f"[DEBUG] Начало нового сегмента: {v:.6f} {measurement.display_unit}")
             return
         
         # === Продолжение измерения: добавляем в сегмент ===
         # ПРОВЕРКА ШУМА ПРИ ДОБАВЛЕНИИ В СЕГМЕНТ
         if is_current_noise:
-            print(f"[DEBUG] Шум в сегменте: {v:.6f} {measurement.display_unit} - игнорируем")
             return
         
         self.segment_values.append(v)
@@ -1561,7 +1559,6 @@ class MainWindow(QMainWindow):
             threshold = max(last_val * 0.10, 0.01)
             
             if abs(current_val - last_val) > threshold:
-                print(f"[DEBUG] Значительное изменение: {self.last_recorded_value:.4f} -> {v:.4f}")
                 self.recorded_for_segment = False
                 self.segment_values = [v]
                 self.stabilization_start = time.time()
@@ -1595,7 +1592,6 @@ class MainWindow(QMainWindow):
                     self.active_record_index = len(self.table_records) - 1
                     self.auto_record_state = 'recorded'
                     self.update_auto_state_label()
-                    print(f"[DEBUG] Записано значение: {v:.4f} {measurement.display_unit}")
 
     def update_active_record_minmax(self, min_v, max_v):
         idx = self.active_record_index
@@ -1696,7 +1692,6 @@ class MainWindow(QMainWindow):
         self.refresh_table()
 
     def refresh_table(self):
-        print(f"[DEBUG] refresh_table() вызван. Записей: {len(self.table_records)}")
         self._table_loading = True  # v3.8.0-alpha.1
         
         # ВАЖНО: сначала синхронизируем комментарии из таблицы (пока она не очищена)
@@ -1731,7 +1726,7 @@ class MainWindow(QMainWindow):
                             it.setForeground(QColor(dcolor))
 
             # Блокируем редактирование всех колонок кроме комментария
-            for col in [self.COL_NUM, self.COL_UNIT, self.COL_MIN, self.COL_MAX]:  # v3.8.0-alpha.1: COL_VALUE editable
+            for col in [self.COL_NUM, self.COL_MIN, self.COL_MAX]:  # v3.8.0-alpha.1: COL_VALUE editable
                 item = self.table.item(i, col)
                 if item:
                     item.setFlags(item.flags() & ~Qt.ItemIsEditable)
@@ -1754,17 +1749,13 @@ class MainWindow(QMainWindow):
         selected = self.table.selectionModel().selectedRows()
         
         if not selected:
-            print("[DEBUG] Нет выбранных строк")
             return
         
         rows = sorted(set(idx.row() for idx in selected), reverse=True)
-        print(f"[DEBUG] Удаляем строки (индексы): {rows}")
-        print(f"[DEBUG] Записей до: {len(self.table_records)}")
         
         for row in rows:
             if 0 <= row < len(self.table_records):
                 rec = self.table_records.pop(row)
-                print(f"[DEBUG] Удалена запись индекса {row}: num={rec.get('num')}, comment='{rec.get('comment')}'")
         
         # Перенумерация
         for i, rec in enumerate(self.table_records):
@@ -1773,7 +1764,6 @@ class MainWindow(QMainWindow):
         self.active_record_index = None
         self.recorded_for_segment = False
         
-        print(f"[DEBUG] Записей после: {len(self.table_records)}")
         
         # Очищаем и перерисовываем таблицу
         self.table.setRowCount(0)
@@ -2129,12 +2119,7 @@ class MainWindow(QMainWindow):
             item.setForeground(QColor(dc) if dc else QBrush())
         else:
             item.setForeground(QBrush())
-        if getattr(self, 'measurements', None):
-            latest = self.measurements[-1]
-            rec['unit'] = latest.display_unit
-            uit = self.table.item(row, self.COL_UNIT)
-            if uit is not None:
-                uit.setText(latest.display_unit)
+        # единица при ручной правке не меняется
         if val != 'OL':
             try:
                 v = float(val)
@@ -2149,7 +2134,6 @@ class MainWindow(QMainWindow):
                 pass
         self._apply_row_markers()
         self.statusBar().showMessage(self._vtr('status_manual') % (row + 1))
-        print(f"[DEBUG manual] row={row} val={val} mode={mode} (ручной коммит)")
 
 
     def _apply_row_markers(self):
@@ -2169,7 +2153,7 @@ class MainWindow(QMainWindow):
                 f = QFont()
                 f.setPointSize(size)
                 f.setBold(bold)
-                f.setItalic(bool(rec.get('manual')) and col == self.COL_VALUE)
+                f.setItalic(False)
                 it.setFont(f)
 
 
@@ -2400,7 +2384,6 @@ class MainWindow(QMainWindow):
         # === ДЕТЕКТОР СМЕНЫ РЕЖИМА МУЛЬТИМЕТРА ===
         current_mode = latest.mode_str
         if self.last_mode_str is not None and current_mode != self.last_mode_str:
-            print(f"[DEBUG] Смена режима: {self.last_mode_str} -> {current_mode}")
             # Режим изменился — СБРАСЫВАЕМ ВСЁ для нового измерения
             self.measurements.clear()
             self.segment_values = []
@@ -2458,9 +2441,6 @@ class MainWindow(QMainWindow):
 
     def update_statistics(self):
         # === Отладка ===
-        if not hasattr(self, '_stats_debug_counter'):
-            self._stats_debug_counter = 0
-        self._stats_debug_counter += 1
         
         # === Мин/Макс по segment_values ===
         if 'min' in self.stat_labels and 'max' in self.stat_labels and len(self.segment_values) > 0:
@@ -2472,12 +2452,6 @@ class MainWindow(QMainWindow):
                 max_str = f'{self.i18n.tr("max")}: {max_v:.4f}'
                 
                 # Отладка каждые 100 вызовов
-                if self._stats_debug_counter % 100 == 0:
-                    print(f"[DEBUG] Установка меток #{self._stats_debug_counter}:")
-                    print(f"  - min: {min_str}")
-                    print(f"  - max: {max_str}")
-                    print(f"  - виджет min существует: {self.stat_labels['min'] is not None}")
-                    print(f"  - виджет max существует: {self.stat_labels['max'] is not None}")
                 
                 # Устанавливаем текст
                 self.stat_labels['min'].setText(min_str)
@@ -2490,7 +2464,6 @@ class MainWindow(QMainWindow):
                 self.stat_labels['max'].repaint()
                 
             except Exception as e:
-                print(f"[DEBUG] ❌ Ошибка расчёта Мин/Макс: {e}")
                 import traceback
                 traceback.print_exc()
                 if 'min' in self.stat_labels:
@@ -2599,7 +2572,6 @@ class MainWindow(QMainWindow):
         self.retranslate_ui()
         
         # Отладка
-        print(f"[DEBUG] Язык переключён на: {self.current_language}")
 
     def retranslate_ui(self):
         # v3.8.0-alpha.12: перевод привязки и шрифта
@@ -2744,7 +2716,6 @@ class MainWindow(QMainWindow):
         if self.tooltips_enabled:
             # Включаем - восстанавливаем подсказки
             self.setup_tooltips()
-            print(f"[DEBUG] Подсказки включены")
         else:
             # Отключаем - очищаем все tooltips
             tooltips_widgets = [
@@ -2756,14 +2727,11 @@ class MainWindow(QMainWindow):
                 'label_sc_threshold_cont', 'label_sc_threshold_diode',
             ]
             
-            cleared_count = 0
             for attr_name in tooltips_widgets:
                 widget = getattr(self, attr_name, None)
                 if widget is not None:
                     widget.setToolTip('')
-                    cleared_count += 1
             
-            print(f"[DEBUG] Подсказки отключены (очищено {cleared_count} виджетов)")
 
 
     def load_settings(self):
@@ -2841,11 +2809,9 @@ class MainWindow(QMainWindow):
         if geometry is not None:
             self.restoreGeometry(geometry)
         
-        print(f"[DEBUG] Настройки загружены")
 
     def save_settings(self):
         """Сохраняет настройки в QSettings"""
-        print(f"[DEBUG] Сохраняется язык: {self.current_language}")
         settings = QSettings('UT61E', 'UT61E_Logger')
         
         # Язык
@@ -2887,7 +2853,6 @@ class MainWindow(QMainWindow):
         settings.setValue('window_geometry', self.saveGeometry())
         
         settings.sync()  # Принудительная запись на диск
-        print(f"[DEBUG] Настройки сохранены")
 
 
     def toggle_floating_window(self):
@@ -2946,11 +2911,8 @@ class MainWindow(QMainWindow):
                 SWP = 0x0001 | 0x0002 | 0x0004 | 0x0020  # NOSIZE|NOMOVE|NOZORDER|FRAMECHANGED
                 ctypes.windll.user32.SetWindowPos(
                     wintypes.HWND(hwnd), None, 0, 0, 0, 0, SWP)
-            state = 'тёмный' if dark else 'светлый'
-            result = 'DWM OK' if applied else 'не поддерживается этой Windows'
-            print(f"[DEBUG] Заголовок окна: {state} ({result})")
         except Exception as e:
-            print(f"[DEBUG] DWM заголовок недоступен: {e}")
+            pass
 
     def apply_theme(self, dark: bool):
         """Применяет тему через QPalette + точечный QSS (v3.3.19)"""
@@ -3022,7 +2984,7 @@ class MainWindow(QMainWindow):
                         plot_item.getAxis('bottom').setTextPen('#e0e0e0')
                         plot_item.getAxis('left').setTextPen('#e0e0e0')
         except Exception as e:
-            print(f"[DEBUG] Ошибка применения темы к графику: {e}")
+            pass
         
         # === 4. Обновление кнопки темы ===
         if hasattr(self, 'btn_theme'):
@@ -3045,7 +3007,6 @@ class MainWindow(QMainWindow):
         self._apply_titlebar_theme(dark)
         # Повтор после показа окна (при старте apply_theme вызывается до show)
         QTimer.singleShot(50, lambda: self._apply_titlebar_theme(dark))
-        print(f"[DEBUG] Тема применена: {'тёмная' if dark else 'светлая'} (QPalette + Fusion)")
 
 
     def toggle_theme(self):
@@ -3060,7 +3021,7 @@ class MainWindow(QMainWindow):
             try:
                 self.floating_window.force_close()
             except Exception as e:
-                print(f"[DEBUG] Ошибка закрытия плавающего окна: {e}")
+                pass
         
         # Сохраняем настройки
         self.save_settings()
@@ -3148,7 +3109,7 @@ def _install_session_persistence():
             os.replace(tmp, path)
             self._session_last_payload = payload
         except Exception as e:
-            print(f"[DEBUG session] save error: {e}")
+            pass
 
     def _load_session(self):
         path = _session_path(self)
@@ -3164,7 +3125,6 @@ def _install_session_persistence():
                 return None
             return recs
         except Exception as e:
-            print(f"[DEBUG session] load error: {e}")
             return None
 
     def _restore_records(self, recs):
@@ -3218,7 +3178,6 @@ def _install_session_persistence():
                                        QMessageBox.Yes)
             if ans == QMessageBox.Yes:
                 _restore_records(self, recs)
-                print(f"[DEBUG session] restored {len(recs)} records")
         _start_autosave(self)
 
     orig_init = MW.__init__
@@ -3482,7 +3441,6 @@ QTabBar#flChipBar::tab:hover:!selected { background: %(hov)s; }
                 try:
                     bar.setTabButton(i, QTabBar.LeftSide, lab)
                 except Exception as e:
-                    print('[DEBUG tab] setTabButton failed:', e)
                     lab.deleteLater()
                     bar.setTabText(i, txt)
                     continue
@@ -3509,11 +3467,8 @@ QTabBar#flChipBar::tab:hover:!selected { background: %(hov)s; }
                     if par is not None and par.layout() is not None:
                         par.layout().activate()
                     bar.updateGeometry()
-                for i, lab in getattr(bar, '_fl_labels', {}).items():
-                    print('[DEBUG tab] "%s" rect=%d label=%d' %
-                          (lab.text(), bar.tabRect(i).width(), lab.sizeHint().width()))
             except Exception as e:
-                print('[DEBUG tab] fit error:', e)
+                pass
 
     def _refresh(self):
         dark = bool(getattr(self, '_dark_theme', True))
@@ -3605,7 +3560,7 @@ QTabBar#flChipBar::tab:hover:!selected { background: %(hov)s; }
             _apply_all(self)
             QTimer.singleShot(0, lambda: _round_corners(self))
         except Exception as e:
-            print('[DEBUG fluent] init error:', e)
+            pass
 
     MW.__init__ = __init__
 
@@ -3616,7 +3571,7 @@ QTabBar#flChipBar::tab:hover:!selected { background: %(hov)s; }
             try:
                 _apply_all(self)
             except Exception as e:
-                print('[DEBUG fluent] theme error:', e)
+                pass
         MW.apply_theme = apply_theme
 
     orig_rt = getattr(MW, 'retranslate_ui', None)
@@ -3626,7 +3581,7 @@ QTabBar#flChipBar::tab:hover:!selected { background: %(hov)s; }
             try:
                 _apply_all(self)
             except Exception as e:
-                print('[DEBUG fluent] retranslate error:', e)
+                pass
         MW.retranslate_ui = retranslate_ui
 
     orig_resize = getattr(MW, 'resizeEvent', None)
@@ -3699,7 +3654,7 @@ QTabBar#flChipBar::tab:hover:!selected { background: %(hov)s; }
                         lbl.setStyleSheet(box_qss)
                         lbl.setContentsMargins(8, 8, 8, 8)
             except Exception as e:
-                print('[DEBUG fluent] about fix:', e)
+                pass
 
         AD.__init__ = ad_init
         AD._fl_about_fixed = True
@@ -3785,12 +3740,8 @@ QTabBar#flAboutNative::tab:hover:!selected { background: %s; }
                     dlg.setMinimumWidth(max(need + 80, 700))
                 bar.updateGeometry()
                 tw.updateGeometry()
-                for i in range(bar.count()):
-                    print('[DEBUG about2] "%s" rect=%d hint=%d' %
-                          (bar.tabText(i), bar.tabRect(i).width(),
-                           bar.tabSizeHint(i).width()))
         except Exception as e:
-            print('[DEBUG about2] error:', e)
+            pass
 
     orig_ad_init = AD.__init__
 
@@ -3804,3 +3755,928 @@ QTabBar#flAboutNative::tab:hover:!selected { background: %s; }
 
 
 _fix_about_tabs_native()
+
+
+# ===== v3.11.0-alpha.18: сравнение с эталоном (исправленные единицы) =====
+def _install_reference_compare():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_ref_compare_installed', False):
+        return
+    import os
+    import re as _re
+    import csv
+    import io
+    from datetime import datetime
+    from PyQt5.QtCore import Qt, QTimer, QSettings
+    from PyQt5.QtGui import QColor, QBrush
+    from PyQt5.QtWidgets import (QFileDialog, QDialog, QVBoxLayout, QHBoxLayout,
+                                 QTableWidget, QTableWidgetItem, QLabel, QPushButton,
+                                 QDoubleSpinBox, QMessageBox, QWidget)
+
+    SET = QSettings('UT61E', 'UT61E_Logger')
+    BG = {'OK': QColor(46, 160, 67, 55), 'WARN': QColor(210, 153, 34, 65),
+          'FAIL': QColor(248, 81, 73, 65), 'UNIT': QColor(140, 140, 140, 55),
+          'AMBIG': QColor(140, 140, 140, 55),
+          'N/A': QColor(255, 165, 0, 65)}
+
+    COL_MAP = {
+        'num': ('№', 'no', 'row', 'номер', 'n', 'index', 'num'),
+        'value': ('показание', 'value', 'значение', 'reading'),
+        'unit': ('единица', 'unit', 'ед', 'units'),
+        'min': ('мин', 'min', 'minimum'),
+        'max': ('макс', 'max', 'maximum'),
+        'comment': ('комментарий', 'comment', 'точка', 'point', 'name', 'имя'),
+        'mode': ('режим', 'mode'),
+        'tol': ('допуск', 'tol', 'tolerance', 'доп'),
+    }
+
+    def _nname(s):
+        s = (s or '').strip().upper()
+        return _re.sub(r'[^0-9A-ZА-ЯЁ_+.\-]', '', s)
+
+    def _nunit(s):
+        # Ω/° сохраняем; μ/µ/Μ -> латинская u (драйвер даёт uA/uF)
+        s = (s or '').strip()
+        for _ch in ('μ', 'µ', 'Μ'):
+            s = s.replace(_ch, 'u')
+        s = s.upper()
+        return _re.sub(r'[^0-9A-ZА-ЯЁΩ°_+.\-]', '', s)
+
+    def _unit_unknown(u):
+        n = _nunit(u)
+        return n in ('', '?', '??', '---', '--', '-', 'NA', 'N/A', 'NONE', 'UNKNOWN')
+
+    def _num(v):
+        if v is None:
+            return None
+        if isinstance(v, (int, float)):
+            return float(v)
+        t = str(v).strip().replace(',', '.')
+        if t.upper() in ('OL', 'O.L', 'OL.', '.OL', '-OL'):
+            return 'OL'
+        try:
+            return float(t)
+        except Exception:
+            return None
+
+    def _tol(v):
+        if v is None:
+            return None
+        t = str(v).strip().replace(',', '.')
+        if not t:
+            return None
+        if '..' in t:
+            a, b = t.split('..', 1)
+            try:
+                return {'type': 'range', 'lo': float(a), 'hi': float(b)}
+            except Exception:
+                return None
+        if t.endswith('%'):
+            try:
+                return {'type': 'pct', 'value': float(t[:-1])}
+            except Exception:
+                return None
+        try:
+            return {'type': 'abs', 'value': float(t)}
+        except Exception:
+            return None
+
+    def _tol_str(t):
+        if not t:
+            return ''
+        if t['type'] == 'abs':
+            return str(t['value'])
+        if t['type'] == 'pct':
+            return str(t['value']) + '%'
+        return '%s..%s' % (t['lo'], t['hi'])
+
+    def _hkey(h):
+        return _re.sub(r'[^0-9a-zа-яё№%.\-]', '', (h or '').strip().lower())
+
+    def _map_header(cells):
+        idx = {}
+        for j, c in enumerate(cells):
+            k = _hkey(c)
+            for field, names in COL_MAP.items():
+                if field in idx:
+                    continue
+                if k in names:
+                    idx[field] = j
+                    break
+        return idx
+
+    def _load_csv(path):
+        raw = open(path, 'rb').read()
+        text = None
+        for enc in ('utf-8-sig', 'cp1251'):
+            try:
+                text = raw.decode(enc)
+                break
+            except Exception:
+                continue
+        if text is None:
+            text = raw.decode('utf-8', errors='replace')
+        lines = text.splitlines()
+        first = lines[0] if lines else ''
+        delim = max([';', ',', '\t'], key=lambda d: first.count(d))
+        rows = list(csv.reader(io.StringIO(text), delimiter=delim))
+        return [r for r in rows if any((c or '').strip() for c in r)]
+
+    def _load_xlsx(path):
+        import openpyxl
+        wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+        ws = wb.worksheets[0]
+        out = []
+        for r in ws.iter_rows(values_only=True):
+            if any(c is not None and str(c).strip() for c in r):
+                out.append(['' if c is None else str(c) for c in r])
+        wb.close()
+        return out
+
+    def _build_ref(grid):
+        if not grid:
+            return []
+        idx = _map_header(grid[0])
+        if 'value' not in idx and 'comment' not in idx:
+            idx = {'num': 0, 'value': 1, 'unit': 2, 'min': 3, 'max': 4, 'comment': 5, 'mode': 6}
+            if len(grid[0]) <= 5:
+                idx = {'num': 0, 'value': 1, 'unit': 2, 'comment': 3}
+        refs = []
+        for i, r in enumerate(grid[1:], start=1):
+            def g(f):
+                j = idx.get(f)
+                return r[j] if j is not None and j < len(r) else None
+            val = _num(g('value'))
+            if val is None:
+                continue
+            num = _num(g('num'))
+            if num is None:
+                num = i
+            refs.append({'num': num, 'value': val, 'unit': _nunit(g('unit')),
+                         'raw_unit': (g('unit') or '').strip(),
+                         'min': _num(g('min')), 'max': _num(g('max')),
+                         'comment': _nname(g('comment')), 'mode': _nname(g('mode')),
+                         'tol': _tol(g('tol')), 'src_row': i})
+        return refs
+
+    def _judge(self):
+        recs = getattr(self, 'table_records', None) or []
+        refs = (getattr(self, 'reference', None) or {}).get('rows') or []
+        by_name, by_row = {}, {}
+        for j, rf in enumerate(refs):
+            if rf['comment']:
+                by_name.setdefault(rf['comment'], []).append(j)
+            if rf['num'] is not None:
+                by_row.setdefault(int(rf['num']), []).append(j)
+        used = set()
+        result = {}
+        gtol = {'type': 'abs', 'value': float(SET.value('ref_default_tol', 0.05, type=float))}
+        for i, rec in enumerate(recs):
+            num = rec.get('num')
+            key_name = _nname(rec.get('comment'))
+            j, key = None, None
+            if key_name and key_name in by_name:
+                cands = by_name[key_name]
+                if len(cands) == 1:
+                    j, key = cands[0], 'name'
+                else:
+                    pick = [c for c in cands if refs[c]['num'] == num]
+                    if len(pick) == 1:
+                        j, key = pick[0], 'name+row'
+                    else:
+                        result[i] = {'status': 'AMBIG', 'key': 'name', 'reason': 'duplicate_name',
+                                     'expected': None, 'tol': None, 'delta': None, 'delta_pct': None,
+                                     'rec_unit': '', 'ref_unit': '', 'unit_status': '', 'value_status': ''}
+                        continue
+            elif num is not None and int(num) in by_row:
+                j, key = by_row[int(num)][0], 'row'
+            elif (i + 1) in by_row:
+                j, key = by_row[i + 1][0], 'position'
+            if j is None:
+                result[i] = {'status': 'N/A', 'key': 'none', 'reason': 'no_reference',
+                             'expected': None, 'tol': None, 'delta': None, 'delta_pct': None,
+                             'rec_unit': '', 'ref_unit': '', 'unit_status': '', 'value_status': ''}
+                continue
+            used.add(j)
+            rf = refs[j]
+            m = _num(rec.get('value'))
+            e = rf['value']
+            tol = rf['tol'] or gtol
+            rec_u_raw = (rec.get('unit') or '').strip()
+            ref_u_raw = rf.get('raw_unit', '') or ''
+            rec_u = _nunit(rec.get('unit'))
+            ref_u = _nunit(rf['unit'])
+            if _unit_unknown(rec.get('unit')) or _unit_unknown(rf['unit']):
+                unit_status = 'unknown'
+            elif rec_u == ref_u:
+                unit_status = 'match'
+            else:
+                unit_status = 'mismatch'
+            st = {'expected': e, 'tol': tol, 'key': key, 'note': rf.get('comment', ''),
+                  'delta': None, 'delta_pct': None, 'reason': '', 'status': 'OK',
+                  'rec_unit': rec_u_raw, 'ref_unit': ref_u_raw,
+                  'unit_status': unit_status, 'value_status': ''}
+            # --- единицы: расхождение -> UNIT (приоритет) ---
+            if unit_status == 'mismatch':
+                st['status'] = 'UNIT'
+                st['reason'] = 'unit_mismatch'
+                if isinstance(m, float) and isinstance(e, float):
+                    st['delta'] = m - e
+                    st['value_status'] = 'diff' if abs(m - e) > 1e-9 else 'same'
+                else:
+                    st['value_status'] = 'na'
+                result[i] = st
+                continue
+            # --- OL спец-случаи ---
+            if e == 'OL' and m == 'OL':
+                st['status'] = 'OK'
+                st['value_status'] = 'same'
+            elif e == 'OL':
+                st['status'] = 'FAIL'
+                st['reason'] = 'expected_OL_got_value'
+                st['value_status'] = 'diff'
+            elif m == 'OL' or m is None:
+                st['status'] = 'FAIL'
+                st['reason'] = 'expected_value_got_OL'
+                st['value_status'] = 'diff'
+            else:
+                d = m - e
+                st['delta'] = d
+                st['delta_pct'] = (d / abs(e) * 100.0) if e else None
+                lim = None
+                if tol['type'] == 'abs':
+                    lim = tol['value']
+                    ok = abs(d) <= lim
+                elif tol['type'] == 'pct':
+                    lim = abs(e) * tol['value'] / 100.0
+                    ok = abs(d) <= lim
+                else:
+                    ok = tol['lo'] <= m <= tol['hi']
+                if not ok:
+                    st['status'] = 'FAIL'
+                    st['reason'] = 'out_of_tolerance'
+                    st['value_status'] = 'diff'
+                elif lim is not None and lim > 0 and abs(d) > 0.8 * lim:
+                    st['status'] = 'WARN'
+                    st['reason'] = 'near_limit'
+                    st['value_status'] = 'warn'
+                elif tol['type'] == 'range':
+                    span = tol['hi'] - tol['lo']
+                    if span > 0 and (m < tol['lo'] + 0.1 * span or m > tol['hi'] - 0.1 * span):
+                        st['status'] = 'WARN'
+                        st['reason'] = 'near_limit'
+                        st['value_status'] = 'warn'
+                    else:
+                        st['value_status'] = 'same'
+                else:
+                    st['value_status'] = 'same'
+            result[i] = st
+        missing = [j for j in range(len(refs)) if j not in used]
+        return result, missing
+
+    def _tip(self, row, st):
+        en = getattr(self, 'current_language', 'ru') == 'en'
+        rec = self.table_records[row] if row < len(self.table_records) else {}
+        if st['status'] == 'N/A':
+            return 'No reference for this row' if en else 'Нет эталона для этой строки'
+        if st['status'] == 'AMBIG':
+            return 'Ambiguous: duplicate point name' if en else 'Неоднозначно: дубликат имени точки'
+        ru = st.get('rec_unit') or ('—')
+        fu = st.get('ref_unit') or ('—')
+        e = st['expected']
+        es = 'OL' if e == 'OL' else ('%.4f' % e)
+        ms = rec.get('value', '')
+        lines = []
+        # вердикт по единицам
+        us = st.get('unit_status')
+        if us == 'mismatch':
+            lines.append(('Units: MISMATCH (%s != %s)' if en else 'Единицы: НЕ СОВПАДАЮТ (%s ≠ %s)')
+                         % (ru, fu))
+        elif us == 'match':
+            lines.append(('Units: match (%s)' if en else 'Единицы: совпадают (%s)') % (fu,))
+        else:
+            lines.append(('Units: not specified' if en else 'Единицы: не заданы'))
+        # вердикт по показаниям
+        vs = st.get('value_status')
+        if vs == 'na':
+            lines.append(('Values: not compared (units differ)' if en else 'Показания: не сравнивались (единицы разные)'))
+        elif vs == 'same':
+            lines.append(('Values: match (ref %s %s / meas %s %s)' if en else 'Показания: совпадают (эталон %s %s / факт %s %s)')
+                         % (es, fu, ms, ru))
+        elif vs == 'warn':
+            lines.append(('Values: near limit (ref %s %s / meas %s %s, Δ %+.4f)' if en else 'Показания: у границы (эталон %s %s / факт %s %s, Δ %+.4f)')
+                         % (es, fu, ms, ru, st.get('delta') or 0))
+        elif vs == 'diff':
+            lines.append(('Values: MISMATCH (ref %s %s / meas %s %s, Δ %+.4f)' if en else 'Показания: НЕ СОВПАДАЮТ (эталон %s %s / факт %s %s, Δ %+.4f)')
+                         % (es, fu, ms, ru, st.get('delta') or 0))
+        else:
+            lines.append(('Reference: %s %s (tol %s)' if en else 'Эталон: %s %s (допуск %s)')
+                         % (es, fu, _tol_str(st['tol']) or '-'))
+            lines.append(('Measured: %s %s' if en else 'Измерено: %s %s') % (ms, ru))
+        lbl = {'OK': ('OK', 'OK'), 'WARN': ('WARN', 'ПРЕДУПРЕЖДЕНИЕ'),
+               'FAIL': ('FAIL', 'БРАК'), 'UNIT': ('UNIT MISMATCH', 'НЕСОВПАДЕНИЕ ЕДИНИЦ'),
+               'N/A': ('N/A', 'Н/Д')}.get(st['status'], (st['status'], st['status']))
+        lines.append(('Status: %s (key: %s)' if en else 'Статус: %s (ключ: %s)')
+                     % (lbl[0 if en else 1], st['key']))
+        return '\n'.join(lines)
+
+    def _apply_compare(self):
+        if getattr(self, '_cmp_updating', False):
+            return
+        res = getattr(self, 'compare_result', None) or {}
+        linked = getattr(self, 'linked_row', None) if getattr(self, 'link_enabled', False) else None
+        self._cmp_updating = True
+        try:
+            self.table.blockSignals(True)
+            try:
+                for row in range(self.table.rowCount()):
+                    st = res.get(row)
+                    for col in range(self.table.columnCount()):
+                        it = self.table.item(row, col)
+                        if it is None:
+                            continue
+                        if st is None:
+                            it.setToolTip('')
+                            continue
+                        it.setToolTip(_tip(self, row, st))
+                        if row != linked:
+                            bg = BG.get(st['status'])
+                            if bg is not None:
+                                it.setBackground(QBrush(bg))
+            finally:
+                self.table.blockSignals(False)
+        finally:
+            self._cmp_updating = False
+
+    def _sig(self):
+        recs = getattr(self, 'table_records', None) or []
+        return (len(recs), tuple((r.get('value'), r.get('comment')) for r in recs))
+
+    def _update_summary(self):
+        if getattr(self, '_cmp_panel', None) is None:
+            return
+        ref = getattr(self, 'reference', None)
+        if not ref:
+            self._cmp_panel.setVisible(False)
+            return
+        res = getattr(self, 'compare_result', None) or {}
+        cnt = {}
+        for st in res.values():
+            cnt[st['status']] = cnt.get(st['status'], 0) + 1
+        en = getattr(self, 'current_language', 'ru') == 'en'
+        txt = ('Reference: %s · OK %d / WARN %d / FAIL %d / UNIT %d / N/A %d' if en else
+               'Эталон: %s · OK %d / WARN %d / БРАК %d / ЕД %d / Н/Д %d') % (
+            os.path.basename(ref.get('path', '')), cnt.get('OK', 0), cnt.get('WARN', 0),
+            cnt.get('FAIL', 0), cnt.get('UNIT', 0), cnt.get('N/A', 0))
+        if cnt.get('AMBIG'):
+            txt += ' · AMB %d' % cnt['AMBIG']
+        if getattr(self, 'compare_stale', False):
+            txt += ' · [stale]' if en else ' · [устарело]'
+        self._cmp_label.setText(txt)
+        col = '#f85147' if cnt.get('FAIL') or cnt.get('UNIT') else ('#d29922' if cnt.get('WARN') else '#3fb950')
+        self._cmp_label.setStyleSheet('color: %s; font-weight: bold;' % col)
+        self._cmp_panel.setVisible(True)
+
+    def _build_summary(self):
+        if getattr(self, '_cmp_panel', None) is not None:
+            return
+        host = self.table.parentWidget()
+        lay = host.layout() if host is not None else None
+        if lay is None:
+            return
+        w = QWidget(host)
+        h = QHBoxLayout(w)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(6)
+        lbl = QLabel('')
+        lbl.setObjectName('cmpSummary')
+        self._cmp_label = lbl
+        h.addWidget(lbl, 1)
+        b_re = QPushButton('Пересчитать')
+        b_rs = QPushButton('Сбросить')
+        b_re.clicked.connect(lambda: self._cmp_recalc())
+        b_rs.clicked.connect(lambda: self._cmp_reset())
+        self._cmp_recalc_btn = b_re
+        self._cmp_reset_btn = b_rs
+        h.addWidget(b_re)
+        h.addWidget(b_rs)
+        w.setVisible(False)
+        self._cmp_panel = w
+        idx = lay.indexOf(self.table)
+        if idx >= 0:
+            lay.insertWidget(idx, w)
+        else:
+            lay.addWidget(w)
+
+    def _cmp_recalc(self):
+        if not getattr(self, 'reference', None):
+            return
+        res, missing = _judge(self)
+        self.compare_result = res
+        self.compare_missing = missing
+        self.compare_stale = False
+        self._cmp_sig = _sig(self)
+        self._apply_row_markers()
+        self._update_summary()
+
+    def _cmp_reset(self):
+        self.reference = None
+        self.compare_result = {}
+        self.compare_missing = []
+        self.compare_stale = False
+        self._cmp_sig = None
+        self._apply_row_markers()
+        self._update_summary()
+
+    def _cmp_watch(self):
+        if not getattr(self, 'reference', None):
+            return
+        s = _sig(self)
+        if getattr(self, '_cmp_sig', None) is not None and s != self._cmp_sig \
+                and not getattr(self, 'compare_stale', False):
+            self.compare_stale = True
+            self._update_summary()
+
+    class RefDialog(QDialog):
+        def __init__(self, parent):
+            super().__init__(parent)
+            en = getattr(parent, 'current_language', 'ru') == 'en'
+            self.en = en
+            self.setWindowTitle('Import reference' if en else 'Импорт эталона')
+            self.resize(780, 500)
+            v = QVBoxLayout(self)
+            self.lbl_path = QLabel('')
+            btn_open = QPushButton('Choose CSV/XLSX…' if en else 'Выбрать CSV/XLSX…')
+            btn_open.clicked.connect(self.pick)
+            top = QHBoxLayout()
+            top.addWidget(self.lbl_path, 1)
+            top.addWidget(btn_open)
+            v.addLayout(top)
+            self.prev = QTableWidget(0, 7)
+            self.prev.setHorizontalHeaderLabels(
+                ['Row', 'Point', 'Unit', 'Key', 'Reference', 'Tol', 'Match'] if en else
+                ['№ табл.', 'Точка', 'Единица', 'Ключ', 'Эталон', 'Допуск', 'Сопоставление'])
+            v.addWidget(self.prev, 1)
+            opt = QHBoxLayout()
+            opt.addWidget(QLabel('Default tolerance:' if en else 'Допуск по умолчанию:'))
+            self.spin = QDoubleSpinBox()
+            self.spin.setRange(0, 0.999)
+            self.spin.setSingleStep(0.01)
+            self.spin.setDecimals(3)
+            self.spin.setValue(float(SET.value('ref_default_tol', 0.05, type=float)))
+            opt.addWidget(self.spin)
+            opt.addStretch()
+            v.addLayout(opt)
+            bb = QHBoxLayout()
+            ok = QPushButton('Apply' if en else 'Применить')
+            ok.clicked.connect(self.accept)
+            cancel = QPushButton('Cancel' if en else 'Отмена')
+            cancel.clicked.connect(self.reject)
+            bb.addStretch()
+            bb.addWidget(ok)
+            bb.addWidget(cancel)
+            v.addLayout(bb)
+            self.refs = []
+            self.path = ''
+
+        def pick(self):
+            last = SET.value('reference_path', '', type=str) or ''
+            path, _ = QFileDialog.getOpenFileName(
+                self, 'Reference', os.path.dirname(last) or '',
+                'Reference (*.csv *.xlsx);;All files (*)')
+            if not path:
+                return
+            try:
+                grid = _load_xlsx(path) if path.lower().endswith(('.xlsx', '.xlsm')) else _load_csv(path)
+                self.refs = _build_ref(grid)
+            except Exception as e:
+                QMessageBox.warning(self, 'Error', str(e))
+                return
+            self.path = path
+            self.lbl_path.setText(os.path.basename(path))
+            self.fill()
+
+        def fill(self):
+            recs = self.parent().table_records if self.parent() else []
+            by_name, by_row = {}, {}
+            for i, r in enumerate(recs):
+                nm = _nname(r.get('comment'))
+                if nm:
+                    by_name.setdefault(nm, []).append(i)
+                if r.get('num') is not None:
+                    by_row.setdefault(int(r.get('num')), []).append(i)
+            self.prev.setRowCount(len(self.refs))
+            for j, rf in enumerate(self.refs):
+                trow, key = '', ''
+                if rf['comment'] and rf['comment'] in by_name:
+                    hits = by_name[rf['comment']]
+                    if len(hits) == 1:
+                        trow, key = hits[0] + 1, 'name'
+                    else:
+                        pick = [i for i in hits if recs[i].get('num') == rf['num']]
+                        if len(pick) == 1:
+                            trow, key = pick[0] + 1, 'name+row'
+                        else:
+                            key = 'dup'
+                if not trow and rf['num'] is not None and int(rf['num']) in by_row:
+                    trow, key = by_row[int(rf['num'])][0] + 1, (key or 'row')
+                if not trow:
+                    trow, key = j + 1, (key or 'position')
+                nom = ('OL' if rf['value'] == 'OL'
+                       else ('' if rf['value'] is None else str(rf['value'])))
+                vals = [str(trow), rf['comment'] or '',
+                        rf.get('raw_unit', '') or '',
+                        key, nom, _tol_str(rf['tol']),
+                        ('match' if trow else 'no pair')]
+                for c, txt in enumerate(vals):
+                    self.prev.setItem(j, c, QTableWidgetItem(txt))
+
+        def accept(self):
+            if not getattr(self, 'refs', None):
+                QMessageBox.information(self, '', 'Choose a file first' if self.en else 'Сначала выберите файл')
+                return
+            SET.setValue('ref_default_tol', self.spin.value())
+            if getattr(self, 'path', ''):
+                SET.setValue('reference_path', self.path)
+            super().accept()
+
+    def _cmp_open(self):
+        d = RefDialog(self)
+        if d.exec_() == QDialog.Accepted:
+            self.reference = {'path': getattr(d, 'path', ''), 'rows': d.refs,
+                              'loaded_at': datetime.now().isoformat(timespec='seconds')}
+            self._cmp_recalc()
+
+    def _cmp_export(self, kind):
+        res = getattr(self, 'compare_result', None) or {}
+        if not res:
+            QMessageBox.information(self, '', 'Нет результатов сравнения')
+            return
+        recs = self.table_records
+        path, _ = QFileDialog.getSaveFileName(self, 'Report', 'compare_report.' + kind,
+                                              'Report (*.' + kind + ')')
+        if not path:
+            return
+        header = ['№', 'Точка', 'Измерено', 'Ед.', 'Эталон', 'Ед.эт.', 'Допуск', 'Δ', 'Δ%',
+                  'Статус', 'Ключ', 'Причина']
+        rows = []
+        for i, st in sorted(res.items()):
+            rec = recs[i] if i < len(recs) else {}
+            rows.append([rec.get('num'), rec.get('comment'), rec.get('value'), rec.get('unit'),
+                         st.get('expected'), st.get('ref_unit'), _tol_str(st.get('tol')),
+                         ('' if st.get('delta') is None else round(st['delta'], 4)),
+                         ('' if st.get('delta_pct') is None else round(st['delta_pct'], 2)),
+                         st['status'], st.get('key'), st.get('reason')])
+        try:
+            if kind == 'csv':
+                with open(path, 'w', newline='', encoding='utf-8-sig') as f:
+                    w = csv.writer(f, delimiter=';')
+                    w.writerow(header)
+                    w.writerows(rows)
+            else:
+                import openpyxl
+                from openpyxl.styles import PatternFill
+                wb = openpyxl.Workbook()
+                ws = wb.active
+                ws.title = 'Отчёт'
+                ws.append(header)
+                fills = {'OK': 'C6EFCE', 'WARN': 'FFEB9C', 'FAIL': 'FFC7CE',
+                         'UNIT': 'D9D9D9', 'AMBIG': 'D9D9D9', 'N/A': 'FFE0B2'}
+                for r in rows:
+                    ws.append(r)
+                    fill = fills.get(r[9])
+                    if fill:
+                        for c in range(1, len(header) + 1):
+                            ws.cell(row=ws.max_row, column=c).fill = PatternFill('solid', fgColor=fill)
+                ws2 = wb.create_sheet('Сводка')
+                ref = getattr(self, 'reference', None) or {}
+                cnt = {}
+                for st in res.values():
+                    cnt[st['status']] = cnt.get(st['status'], 0) + 1
+                ws2.append(['Эталон', os.path.basename(ref.get('path', ''))])
+                ws2.append(['Дата', datetime.now().isoformat(timespec='seconds')])
+                for k in ('OK', 'WARN', 'FAIL', 'UNIT', 'N/A', 'AMBIG'):
+                    if cnt.get(k):
+                        ws2.append([k, cnt[k]])
+                miss = getattr(self, 'compare_missing', None) or []
+                if miss:
+                    ws2.append([])
+                    ws2.append(['Не измерено (нет пары в таблице):'])
+                    rws = (ref.get('rows') or [])
+                    for j in miss:
+                        ws2.append([rws[j]['comment'] or ('row %s' % rws[j]['num']), rws[j]['value']])
+                wb.save(path)
+            QMessageBox.information(self, '', 'Отчёт сохранён: ' + path)
+        except Exception as e:
+            QMessageBox.warning(self, 'Ошибка экспорта', str(e))
+
+    def _cmp_menu(self):
+        if getattr(self, '_cmp_menu_added', False):
+            return
+        btn = getattr(self, '_fl_more', None)
+        m = btn.menu() if btn is not None else None
+        if m is None:
+            return
+        en = getattr(self, 'current_language', 'ru') == 'en'
+        m.addSeparator()
+        a_open = m.addAction('Compare with reference…' if en else 'Сравнить с эталоном…')
+        a_re = m.addAction('Recalculate comparison' if en else 'Пересчитать сравнение')
+        a_rs = m.addAction('Reset comparison' if en else 'Сбросить сравнение')
+        m.addSeparator()
+        a_csv = m.addAction('Export report CSV' if en else 'Экспорт отчёта CSV')
+        a_xl = m.addAction('Export report XLSX' if en else 'Экспорт отчёта XLSX')
+        a_open.triggered.connect(lambda: self._cmp_open())
+        a_re.triggered.connect(lambda: self._cmp_recalc())
+        a_rs.triggered.connect(lambda: self._cmp_reset())
+        a_csv.triggered.connect(lambda: self._cmp_export('csv'))
+        a_xl.triggered.connect(lambda: self._cmp_export('xlsx'))
+        self._cmp_menu_added = True
+        self._cmp_menu_actions = (a_open, a_re, a_rs, a_csv, a_xl)
+
+    def _cmp_retranslate(self):
+        en = getattr(self, 'current_language', 'ru') == 'en'
+        acts = getattr(self, '_cmp_menu_actions', None)
+        if acts:
+            texts = [('Compare with reference…', 'Сравнить с эталоном…'),
+                     ('Recalculate comparison', 'Пересчитать сравнение'),
+                     ('Reset comparison', 'Сбросить сравнение'),
+                     ('Export report CSV', 'Экспорт отчёта CSV'),
+                     ('Export report XLSX', 'Экспорт отчёта XLSX')]
+            for a, t in zip(acts, texts):
+                a.setText(t[0] if en else t[1])
+        if getattr(self, '_cmp_recalc_btn', None) is not None:
+            self._cmp_recalc_btn.setText('Recalculate' if en else 'Пересчитать')
+        if getattr(self, '_cmp_reset_btn', None) is not None:
+            self._cmp_reset_btn.setText('Reset' if en else 'Сбросить')
+        self._update_summary()
+
+    orig_markers = getattr(MW, '_apply_row_markers', None)
+    if orig_markers is not None:
+        def _apply_row_markers(self, *a, **kw):
+            orig_markers(self, *a, **kw)
+            try:
+                _apply_compare(self)
+            except Exception as e:
+                pass
+        MW._apply_row_markers = _apply_row_markers
+    else:
+        def _apply_row_markers(self, *a, **kw):
+            _apply_compare(self)
+        MW._apply_row_markers = _apply_row_markers
+
+    orig_on_change = getattr(MW, 'on_table_item_changed', None)
+    if orig_on_change is not None:
+        def on_table_item_changed(self, item):
+            if getattr(self, '_manual_updating', False) or getattr(self, '_cmp_updating', False):
+                return
+            self._manual_updating = True
+            try:
+                self.table.blockSignals(True)
+                try:
+                    orig_on_change(self, item)
+                finally:
+                    self.table.blockSignals(False)
+            finally:
+                self._manual_updating = False
+        MW.on_table_item_changed = on_table_item_changed
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        self.reference = None
+        self.compare_result = {}
+        self.compare_missing = []
+        self.compare_stale = False
+        self._cmp_sig = None
+        self._cmp_updating = False
+        self._manual_updating = False
+        try:
+            _build_summary(self)
+            _cmp_menu(self)
+            t = QTimer(self)
+            t.setInterval(2000)
+            t.timeout.connect(lambda: _cmp_watch(self))
+            t.start()
+            self._cmp_timer = t
+            _apply_compare(self)
+        except Exception as e:
+            pass
+
+    MW.__init__ = __init__
+
+    orig_rt = getattr(MW, 'retranslate_ui', None)
+    if orig_rt is not None:
+        def retranslate_ui(self, *a, **kw):
+            orig_rt(self, *a, **kw)
+            try:
+                _cmp_retranslate(self)
+                _apply_compare(self)
+            except Exception:
+                pass
+        MW.retranslate_ui = retranslate_ui
+
+    for _n in ('_cmp_open', '_cmp_recalc', '_cmp_reset', '_cmp_export',
+               '_update_summary', '_apply_compare', '_cmp_retranslate',
+               '_cmp_menu', '_build_summary', '_cmp_watch'):
+        setattr(MW, _n, locals()[_n])
+    MW._ref_compare_installed = True
+
+
+_install_reference_compare()
+
+
+# ===== v3.11.0-alpha.31: редактируемость COL_UNIT =====
+def _install_unit_editable():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_unit_editable_installed', False):
+        return
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtWidgets import QAbstractItemView
+
+    orig_refresh = getattr(MW, 'refresh_table', None)
+    if orig_refresh is None:
+        return
+
+    def refresh_table(self, *a, **kw):
+        r = orig_refresh(self, *a, **kw)
+        try:
+            col = getattr(self, 'COL_UNIT', 2)
+            tbl = getattr(self, 'table', None)
+            if tbl is not None:
+                for row in range(tbl.rowCount()):
+                    it = tbl.item(row, col)
+                    if it is not None and not (it.flags() & Qt.ItemIsEditable):
+                        it.setFlags(it.flags() | Qt.ItemIsEditable)
+                tbl.setEditTriggers(
+                    QAbstractItemView.DoubleClicked |
+                    QAbstractItemView.SelectedClicked |
+                    QAbstractItemView.EditKeyPressed)
+        except Exception as e:
+            pass
+        return r
+
+    MW.refresh_table = refresh_table
+    MW._unit_editable_installed = True
+
+
+_install_unit_editable()
+
+
+# ===== v3.11.1-alpha.1: показания без курсива =====
+def _install_flat_value_font():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_flat_font_installed', False):
+        return
+
+    def _flat(self):
+        if getattr(self, '_flat_font_busy', False):
+            return
+        tbl = getattr(self, 'table', None)
+        if tbl is None:
+            return
+        self._flat_font_busy = True
+        try:
+            blocked = tbl.signalsBlocked()
+            tbl.blockSignals(True)
+            try:
+                recs = getattr(self, 'table_records', None) or []
+                vcol = getattr(self, 'COL_VALUE', 1)
+                ncols = tbl.columnCount()
+                for row in range(tbl.rowCount()):
+                    manual = bool(recs[row].get('manual')) if row < len(recs) else False
+                    cols = range(ncols) if manual else (vcol,)
+                    for col in cols:
+                        it = tbl.item(row, col)
+                        if it is None:
+                            continue
+                        f = it.font()
+                        if f.italic():
+                            f.setItalic(False)
+                            it.setFont(f)
+            finally:
+                tbl.blockSignals(blocked)
+        except Exception:
+            pass
+        finally:
+            self._flat_font_busy = False
+
+    def _make(orig):
+        def wrapper(self, *a, **kw):
+            r = orig(self, *a, **kw)
+            _flat(self)
+            return r
+        return wrapper
+
+    for _name in ('refresh_table', '_apply_row_markers', 'on_table_item_changed'):
+        _orig = getattr(MW, _name, None)
+        if _orig is not None:
+            setattr(MW, _name, _make(_orig))
+
+    MW._flat_value_font = _flat
+    MW._flat_font_installed = True
+
+
+_install_flat_value_font()
+
+
+# ===== v3.11.1-alpha.5: сохранение единиц измерения =====
+def _install_unit_sync():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_unit_sync_installed', False):
+        return
+
+    def _ucol(self):
+        return getattr(self, 'COL_UNIT', 2)
+
+    def _num(t):
+        try:
+            return float(str(t).strip().replace(',', '.'))
+        except (TypeError, ValueError):
+            return None
+
+    def _sync_units(self):
+        tbl = getattr(self, 'table', None)
+        recs = getattr(self, 'table_records', None)
+        if tbl is None or not recs:
+            return
+        col = _ucol(self)
+        for i in range(min(len(recs), tbl.rowCount())):
+            it = tbl.item(i, col)
+            if it is None:
+                continue
+            txt = (it.text() or '').strip()
+            if not txt or recs[i].get('unit') == txt:
+                continue
+            recs[i]['unit'] = txt
+            v = _num(recs[i].get('value'))
+            recs[i]['min'] = v
+            recs[i]['max'] = v
+
+    orig_sync = getattr(MW, 'sync_comments_from_table', None)
+    if orig_sync is not None:
+        def sync_comments_from_table(self, *a, **kw):
+            r = orig_sync(self, *a, **kw)
+            try:
+                _sync_units(self)
+            except Exception:
+                pass
+            return r
+        MW.sync_comments_from_table = sync_comments_from_table
+
+    orig_change = getattr(MW, 'on_table_item_changed', None)
+
+    def on_table_item_changed(self, item):
+        try:
+            if item is not None and item.column() == _ucol(self):
+                if (getattr(self, '_table_loading', False)
+                        or getattr(self, '_cmp_updating', False)
+                        or getattr(self, '_unit_busy', False)):
+                    return
+                row = item.row()
+                recs = getattr(self, 'table_records', None) or []
+                if row >= len(recs):
+                    return
+                txt = (item.text() or '').strip()
+                if not txt or recs[row].get('unit') == txt:
+                    return
+                self._unit_busy = True
+                try:
+                    recs[row]['unit'] = txt
+                    v = _num(recs[row].get('value'))
+                    recs[row]['min'] = v
+                    recs[row]['max'] = v
+                    tbl = self.table
+                    blocked = tbl.signalsBlocked()
+                    tbl.blockSignals(True)
+                    try:
+                        for c, k in ((getattr(self, 'COL_MIN', 3), 'min'),
+                                     (getattr(self, 'COL_MAX', 4), 'max')):
+                            it = tbl.item(row, c)
+                            if it is not None:
+                                it.setText('' if recs[row][k] is None
+                                           else '%.4f' % recs[row][k])
+                    finally:
+                        tbl.blockSignals(blocked)
+                finally:
+                    self._unit_busy = False
+                try:
+                    if getattr(self, 'reference', None):
+                        self._cmp_recalc()
+                except Exception:
+                    pass
+                try:
+                    self._save_session()
+                except Exception:
+                    pass
+                return
+        except Exception:
+            pass
+        if orig_change is not None:
+            return orig_change(self, item)
+
+    MW.on_table_item_changed = on_table_item_changed
+    MW._unit_sync_installed = True
+
+
+_install_unit_sync()

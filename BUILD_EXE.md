@@ -1,201 +1,128 @@
-# 🏗️ Сборка EXE-файла / Building EXE File
+# 🏗️ Сборка EXE-файла / Building EXE
 
-Инструкция по упаковке программы в standalone EXE-файл для Windows.
-
----
-
-## 📋 Требования / Requirements
-
-- **Python:** 3.8 - 3.12 (для сборки)
-- **Виртуальное окружение** с установленными зависимостями
-- **~500 MB** свободного места на диске
-- **PyInstaller** последней версии
+Инструкция по упаковке программы в standalone EXE для Windows.
 
 ---
 
-## 🔧 Шаг 1: Установка PyInstaller / Step 1: Install PyInstaller
+## 📋 Требования
 
-```cmd
+- **Python 3.9 – 3.13** (рекомендуется 3.11 / 3.12)
+- Виртуальное окружение с зависимостями
+- **PyInstaller 6.x** (spec совместим и с 5.x)
+- ~1 GB свободного места (кэш сборки + dist)
+
+~~~cmd
 venv\Scripts\activate
-pip install pyinstaller
-```
+pip install -r requirements-dev.txt
+~~~
 
 ---
 
-## 🚀 Шаг 2: Сборка EXE / Step 2: Build EXE
+## 🚀 Сборка (рекомендуемый способ)
 
-### Вариант А: Через spec-файл (рекомендуется)
+~~~cmd
+python build.py --clean
+~~~
 
-```cmd
+Результат: `dist\UT61E_Logger_v3.11.0.exe`
+
+`build.py` проверяет наличие всех ресурсов (`icon.ico`, `CHANGELOG.md`,
+`CHANGELOG_EN.md`, `LICENSE`, `README.md`) и вызывает PyInstaller со spec-файлом.
+
+### Напрямую через spec
+
+~~~cmd
 pyinstaller --noconfirm --clean ut61e_logger.spec
-```
+~~~
 
-### Вариант Б: Одной командой
+### Одной командой (без spec)
 
-```cmd
-pyinstaller ^
-  --noconfirm ^
-  --clean ^
-  --onefile ^
-  --windowed ^
-  --name "UT61E_Logger_v3.4.0" ^
+~~~cmd
+pyinstaller --noconfirm --clean --onefile --windowed ^
+  --name "UT61E_Logger_v3.11.0" ^
   --icon "icon.ico" ^
+  --collect-all numpy ^
   --add-data "icon.ico;." ^
-  --hidden-import=hid ^
-  --hidden-import=openpyxl ^
-  --hidden-import=pyqtgraph ^
+  --add-data "CHANGELOG.md;." ^
+  --add-data "CHANGELOG_EN.md;." ^
+  --add-data "LICENSE;." ^
+  --add-data "README.md;." ^
+  --hidden-import=hid --hidden-import=openpyxl --hidden-import=pyqtgraph ^
   main.py
-```
+~~~
 
-**Важные параметры:**
-
-| Параметр | Описание |
-|---|---|
-| `--onefile` | Один EXE-файл (всё внутри) |
-| `--windowed` | Без консольного окна |
-| `--name` | Имя выходного файла |
-| `--icon` | Иконка приложения |
-| `--add-data` | Включить файлы в сборку |
-| `--hidden-import` | Явно добавить модули |
-| `--clean` | Очистить временные файлы |
+> ⚠️ Без `--collect-all numpy` возможен сбой «Importing the numpy C-extensions failed».
+> Без `--add-data` для changelog вкладка «История версий» будет пустой.
 
 ---
 
-## 📦 Шаг 3: Поиск EXE / Step 3: Find the EXE
+## 🚫 UPX отключён — не включайте
 
-После завершения сборки (2-5 минут) файл будет здесь:
-
-```
-dist\UT61E_Logger_v3.4.0.exe
-```
+В spec стоит `upx=False`. Сжатие UPX повреждает C-расширения numpy, и EXE
+падает на других ПК с ошибкой импорта numpy. **Не добавляйте `--upx-dir`.**
 
 ---
 
-## 📏 Размер файла / File Size
+## 📏 Размер файла
 
 | Компонент | Размер |
 |---|---|
 | Python interpreter | ~15 MB |
 | PyQt5 | ~50 MB |
 | pyqtgraph | ~5 MB |
-| numpy | ~30 MB |
-| hidapi | ~1 MB |
-| openpyxl | ~5 MB |
-| **ИТОГО** | **~100-120 MB** |
-| **С UPX-сжатием** | **~60-80 MB** |
+| numpy (полностью) | ~35 MB |
+| hidapi + openpyxl | ~6 MB |
+| **Итого** | **~110–140 MB** |
 
 ---
 
-## 🖼️ Добавление иконки / Adding Icon
+## 🔍 Отладочная сборка
 
-Иконка `icon.ico` должна находиться в корне проекта.
+~~~cmd
+python build.py --debug --clean
+dist\UT61E_Logger_v3.11.0_DEBUG.exe
+~~~
 
-### В spec-файле:
+Или запустите `run_debug.bat` — он найдёт свежий DEBUG-EXE и сохранит вывод
+в `debug_log.txt`.
 
-```python
-datas = [('icon.ico', '.')]
-
-exe = EXE(
-    ...
-    icon='icon.ico',
-    ...
-)
-```
-
-### Через команду:
-
-```cmd
-pyinstaller --onefile --windowed --name "UT61E_Logger_v3.4.0" --icon=icon.ico --add-data "icon.ico;." main.py
-```
+DEBUG-версия собирается с `--onefile`, `--console`, `--collect-all numpy`
+и всеми ресурсами.
 
 ---
 
-## 🔍 Отладочная сборка (с консолью) / Debug build
+## 🐛 Возможные проблемы
 
-Если EXE сразу закрывается, соберите версию с консолью для просмотра ошибок:
-
-```cmd
-pyinstaller ^
-  --noconfirm ^
-  --clean ^
-  --onefile ^
-  --console ^
-  --name "UT61E_Logger_DEBUG" ^
-  --icon "icon.ico" ^
-  --add-data "icon.ico;." ^
-  --hidden-import=hid ^
-  --hidden-import=openpyxl ^
-  main.py
-```
-
-Запустите и посмотрите ошибки в консоли:
-
-```cmd
-dist\UT61E_Logger_DEBUG.exe
-```
+| Ошибка | Причина и решение |
+|---|---|
+| `Unable to find … LICENSE` | Файл должен называться **LICENSE** (без `.txt`) и лежать в корне |
+| `PYZ() got an unexpected keyword argument 'cipher'` / `Analysis has no attribute 'zipped_data'` | Spec от PyInstaller 5.x. Используйте актуальный `ut61e_logger.spec` из репозитория |
+| `ModuleNotFoundError: No module named 'hid'` | `pip install hidapi`; в spec есть `hiddenimports=['hid', …]` |
+| `Importing the numpy C-extensions failed` | Убедитесь, что `upx=False` и используется `collect_all('numpy')`; на целевом ПК установите VC++ Redistributable |
+| `ImportError: DLL load failed` | [VC++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) |
+| EXE открывается и сразу закрывается | Соберите DEBUG-версию и посмотрите текст ошибки |
 
 ---
 
-## 🐛 Возможные проблемы / Possible Issues
+## ✅ Тестирование EXE
 
-### Ошибка: `ModuleNotFoundError: No module named 'hid'`
-
-**Решение:** Добавьте в `hiddenimports` в spec-файле:
-
-```python
-hiddenimports = ['hid', 'openpyxl', 'pyqtgraph']
-```
-
-### Ошибка: `ImportError: DLL load failed`
-
-**Решение:** Установите Visual C++ Redistributable:
-
-https://aka.ms/vs/17/release/vc_redist.x64.exe
-
-### Программа запускается и сразу закрывается
-
-**Решение:** Временно включите консоль в spec-файле:
-
-```python
-exe = EXE(
-    ...
-    console=True,  # Временно
-    ...
-)
-```
+1. Скопируйте EXE на ПК **без Python**
+2. Проверьте:
+   - подключение к мультиметру, график, статистику
+   - автозапись и ручную запись
+   - ручную правку показания (обычный шрифт, единица не меняется)
+   - выпадающий список в колонке «Единица»
+   - «⋯ Меню» → «Сравнить с эталоном…», статусы, подсветку, экспорт отчёта
+   - восстановление таблицы после перезапуска (`last_session.json`)
+   - экспорт CSV/XLSX, плавающее окно, темы, смену языка
+   - «О программе» → «История версий» (RU и EN)
 
 ---
 
-## ✅ Тестирование EXE / Testing EXE
+## 🧹 Очистка после сборки
 
-1. Скопируйте EXE на другой компьютер (без Python)
-2. Запустите двойным кликом
-3. Подключите мультиметр
-4. Проверьте все функции:
-   - ✅ Подключение к мультиметру
-   - ✅ График в реальном времени
-   - ✅ Таблица записей
-   - ✅ Экспорт CSV и XLSX
-   - ✅ Сохранение настроек
-   - ✅ Иконка в окне и панели задач
-
----
-
-## 🧹 Очистка после сборки / Cleanup after Build
-
-```cmd
+~~~cmd
 rmdir /s /q build
-rmdir /s /q dist
 rmdir /s /q __pycache__
 del *.spec.bak
-```
-
----
-
-## 🎯 Итоговая команда для финальной сборки
-
-```cmd
-pyinstaller --noconfirm --clean --onefile --windowed --name "UT61E_Logger_v3.4.0" --icon "icon.ico" --add-data "icon.ico;." --hidden-import=hid --hidden-import=openpyxl --hidden-import=pyqtgraph main.py
-```
-
-Результат: `dist\UT61E_Logger_v3.4.0.exe`
+~~~

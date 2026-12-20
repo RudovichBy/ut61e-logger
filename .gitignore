@@ -98,3 +98,29 @@ last_session.json.tmp
 # Release prep / dev tools / runtime data
 debug_log.txt
 run_debug.bat
+
+# Release prep / dev tools / dumps / runtime data
+table_init.txt
+table_create.txt
+table_create2.txt
+on_change.txt
+delegates.txt
+delegate_bindings.txt
+unit_delegate_check.txt
+refresh_dump.txt
+reference_sample.csv
+compare_report.csv
+compare_report.xlsx
+
+# Dev tools / old specs / artifacts
+prepare_github.py
+organize.py
+generate_pdf.py
+patch_base.py
+ut61e_logger.py
+UT61E_Logger_v*.spec
+*.spec.txt
+_pdf_images/
+UT61E_Plus_Logger_Documentation_RU.pdf
+*.bak_before_create_docs
+requirements-lock.txt

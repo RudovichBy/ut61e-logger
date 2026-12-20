@@ -1,163 +1,123 @@
 # 🤝 Руководство по участию / Contributing Guide
 
-Спасибо за интерес к проекту UNI-T UT61E+ Data Logger! Мы приветствуем любое участие.
+Спасибо за интерес к проекту UNI-T UT61E+ Data Logger!
 
 ---
 
-## 🐛 Сообщения об ошибках / Bug Reports
+## 🐛 Сообщения об ошибках
 
-Если вы нашли ошибку:
-
-1. Проверьте, не сообщалось ли о ней в [Issues](../../issues)
-2. Если нет — создайте новый Issue
-3. Опишите:
-   - Версию программы
-   - Версию Python и ОС
-   - Шаги для воспроизведения
-   - Ожидаемое и фактическое поведение
-   - Текст ошибки (если есть)
-   - Скриншоты (если применимо)
+1. Проверьте [Issues](../../issues) — возможно, о проблеме уже сообщили
+2. Создайте новый Issue по шаблону «Bug Report» и укажите:
+   - версию программы, версию Python и ОС
+   - шаги воспроизведения, ожидаемое и фактическое поведение
+   - текст ошибки и скриншоты
 
 ---
 
-## 💡 Предложения по улучшению / Feature Requests
+## 💡 Предложения по улучшению
 
-Есть идея? Отлично!
-
-1. Создайте Issue с меткой `enhancement`
-2. Подробно опишите идею
-3. Обсудите её с сообществом
-4. Если идея одобрена — можете создать Pull Request
+Создайте Issue с меткой `enhancement`, опишите идею и обсудите её до Pull Request.
 
 ---
 
-## 🔧 Внесение изменений / Making Changes
+## 🔧 Внесение изменений
 
-### Процесс разработки / Development Process
+~~~bash
+git clone https://github.com/RudovichBy/ut61e-logger.git
+cd ut61e-logger
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements-dev.txt
+git checkout -b feature/amazing-feature
+python main.py
+git commit -m "Add amazing feature"
+git push origin feature/amazing-feature
+~~~
 
-1. Форкните репозиторий
+Затем откройте Pull Request.
 
-2. Клонируйте свой форк:
-   ```bash
-   git clone https://github.com/RudovichBy/ut61e-logger.git
-   ```
-
-3. Создайте ветку для ваших изменений:
-   ```bash
-   git checkout -b feature/amazing-feature
-   ```
-
-4. Внесите изменения и протестируйте
-
-5. Закоммитьте изменения:
-   ```bash
-   git commit -m 'Add amazing feature'
-   ```
-
-6. Отправьте в свой форк:
-   ```bash
-   git push origin feature/amazing-feature
-   ```
-
-7. Создайте Pull Request
-
----
-
-### Стиль кода / Code Style
+### Стиль кода
 
 - Следуйте **PEP 8**
-- Используйте **type hints**
-- Пишите **docstrings** для функций и классов
-- Добавляйте комментарии для сложной логики
+- Используйте type hints; проект поддерживает Python 3.9+, поэтому в аннотациях
+  предпочтительны `List[float]`, `Optional[float]` из `typing`
+- Пишите docstrings для функций и классов
+- Комментируйте сложную логику
 
-#### Пример / Example
+~~~python
+from typing import List
 
-```python
-def calculate_average(values: list[float]) -> float:
-    """
-    Вычисляет среднее значение списка чисел.
-    
+
+def calculate_average(values: List[float]) -> float:
+    """Вычисляет среднее значение списка чисел.
+
     Args:
-        values: Список чисел
-        
+        values: список чисел
+
     Returns:
         Среднее значение
-        
+
     Raises:
-        ValueError: Если список пустой
+        ValueError: если список пустой
     """
     if not values:
         raise ValueError("Список не может быть пустым")
-    
     return sum(values) / len(values)
-```
+~~~
 
----
-
-### Тестирование / Testing
-
-Перед созданием Pull Request убедитесь:
+### Чеклист перед PR
 
 - [ ] Программа запускается без ошибок
-- [ ] Все существующие функции работают
+- [ ] Существующие функции работают (график, таблица, экспорт, сравнение с эталоном)
 - [ ] Новые функции протестированы
 - [ ] В коде нет отладочных `print()`
+- [ ] Обновлена документация и `CHANGELOG_DEV.md`
 
 ---
 
-## 📚 Документация / Documentation
+## 🌍 Переводы
 
-Помогите улучшить документацию:
+Строки интерфейса живут в двух местах:
+1. **`i18n.py`** — основной словарь `TRANSLATIONS` (`ru` / `en`)
+2. **`main_window.py`** — встроенные словари отдельных подсистем:
+   `COMMENT_UI_STRINGS`, `VALUE_UI_STRINGS` и строки блока сравнения с эталоном
 
-- Исправьте опечатки
-- Добавьте примеры использования
-- Переведите на другие языки
-- Обновите устаревшую информацию
-
----
-
-## 🌍 Переводы / Translations
-
-Хотите перевести интерфейс на свой язык?
-
-1. Откройте файл `i18n.py`
-2. Добавьте новый словарь переводов
-3. Создайте Pull Request
+Добавляя новый язык, обновите оба места. Технические имена точек
+(VCC_CORE, GND…) одинаковы во всех языках.
 
 ---
 
-## 📦 Структура проекта / Project Structure
+## 📦 Структура проекта
 
-```
+~~~text
 ut61e-logger/
 ├── main.py                  # Точка входа
-├── main_window.py           # Главное окно
-├── ut61e_driver.py          # Драйвер мультиметра
+├── main_window.py           # Главное окно, таблица, сравнение с эталоном
+├── ut61e_driver.py          # Драйвер мультиметра (WCH / CP2110)
 ├── i18n.py                  # Локализация
 ├── icon.ico                 # Иконка приложения
 ├── requirements.txt         # Зависимости
-├── README.md                # Описание проекта
-├── INSTALL.md               # Инструкция по установке
-├── BUILD_EXE.md             # Сборка EXE
-├── TROUBLESHOOTING.md       # Решение проблем
-├── CHANGELOG.md             # История изменений
-└── docs/                    # Документация
-    ├── USAGE.md             # Руководство пользователя
-    └── screenshots/         # Скриншоты
-```
+├── requirements-dev.txt     # Зависимости для сборки (PyInstaller)
+├── ut61e_logger.spec        # Spec для PyInstaller (UPX отключён)
+├── LICENSE                  # MIT
+├── CHANGELOG.md             # История изменений (RU)
+├── CHANGELOG_EN.md          # История изменений (EN)
+├── README.md
+├── INSTALL.md
+├── BUILD_EXE.md
+├── TROUBLESHOOTING.md
+├── CONTRIBUTING.md
+├── CODE_OF_CONDUCT.md
+└── docs/
+    ├── USAGE.md
+    └── screenshots/
+~~~
+
+Папки `patch/`, `bak/`, файл `CHANGELOG_DEV.md` и служебные скрипты
+не публикуются (см. `.gitignore`).
 
 ---
 
-## ❓ Вопросы / Questions
+## 📄 Лицензия
 
-Есть вопросы? Создайте Issue с меткой `question` или напишите в discussions.
-
----
-
-## 📄 Лицензия / License
-
-Внося изменения, вы соглашаетесь, что ваш код будет распространяться под лицензией MIT.
-
----
-
-## 🎉 Спасибо за ваш вклад! / Thank you for your contribution!
+Внося изменения, вы соглашаетесь на распространение вашего кода под лицензией MIT.

@@ -13,11 +13,10 @@ def main():
     if os.path.exists(icon_path):
         from PyQt5.QtGui import QIcon
         app.setWindowIcon(QIcon(icon_path))
-        print(f"[DEBUG] Иконка приложения загружена: {icon_path}")
     else:
-        print(f"[DEBUG] Иконка не найдена: {icon_path}")
+        pass
     app.setApplicationName('UT61E+ Data Logger')
-    app.setApplicationVersion('3.10.0')
+    app.setApplicationVersion('3.11.0')
     app.setStyle('Fusion')
     window = MainWindow()
     window.show()

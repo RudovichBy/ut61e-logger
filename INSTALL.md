@@ -1,167 +1,110 @@
 # 🔧 Инструкция по установке / Installation Guide
 
-Подробное руководство по установке и запуску UNI-T UT61E+ Data Logger.
-
-Detailed guide for installing and running UNI-T UT61E+ Data Logger.
+Руководство по установке и запуску UNI-T UT61E+ Data Logger.
 
 ---
 
-## 📋 Системные требования / System Requirements
+## 📋 Системные требования
 
-### Минимальные / Minimum
-
-| Параметр / Parameter | Требование / Requirement |
+| Параметр | Требование |
 |---|---|
-| **ОС / OS** | Windows 10/11 (64-bit), Linux, macOS |
-| **Python** | 3.8 или выше / 3.8 or higher |
-| **ОЗУ / RAM** | 2 GB |
-| **Диск / Disk** | 500 MB (с виртуальным окружением / with virtual environment) |
-| **USB** | Свободный порт / Free port |
+| ОС | Windows 10/11 (64-bit) |
+| Python | **3.9 или выше** (рекомендуется 3.11 / 3.12) |
+| ОЗУ | 2 GB (рекомендуется 4 GB) |
+| Диск | 500 MB с виртуальным окружением |
+| USB | свободный порт |
 
-### Рекомендуемые / Recommended
-
-| Параметр / Parameter | Требование / Requirement |
-|---|---|
-| **Python** | 3.11 (наиболее стабильная версия / most stable version) |
-| **ОЗУ / RAM** | 4 GB и более / 4 GB or more |
-
-> ⚠️ **Важно / Important:** Для Python 3.12+ требуется numpy 2.0+. Если возникают проблемы с установкой, используйте Python 3.11.
-> 
-> For Python 3.12+ numpy 2.0+ is required. If you have installation issues, use Python 3.11.
+> ⚠️ `numpy>=1.26` не поддерживает Python 3.8 — минимальная версия **3.9**.
+> Для Python 3.13 используется numpy 2.1+.
+>
+> Linux и macOS: код содержит платформенные проверки и запускается из исходников,
+> но официально тестируется только Windows (готовый EXE — только Windows).
 
 ---
 
-## 🐍 Установка Python / Python Installation
+## 📦 Вариант 1: готовый EXE (рекомендуется)
 
-### Windows
+1. Скачайте `UT61E_Logger_v3.11.0.exe` со страницы [Releases](../../releases)
+2. Положите файл в папку **с правом записи** (рядом создаётся `last_session.json`)
+3. Запустите двойным кликом — Python не требуется
 
-1. Скачайте Python 3.11 с [python.org](https://www.python.org/downloads/release/python-3119/)
-2. Запустите установщик / Run the installer
-3. **ВАЖНО / IMPORTANT:** На первом экране отметьте:
-   - ✅ **"Add Python.exe to PATH"**
-   - ✅ **"Install pip"**
-4. Нажмите **"Install Now"**
-5. После установки проверьте в командной строке:
+Если программа не запускается, установите
+[Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 
-```cmd
+---
+
+## 🐍 Вариант 2: установка из исходников
+
+### Шаг 1. Установка Python
+
+Скачайте с [python.org](https://www.python.org/downloads/) и отметьте
+✅ **Add Python.exe to PATH** и ✅ **Install pip**.
+
+~~~cmd
 python --version
 pip --version
-```
+~~~
 
-### Linux (Ubuntu/Debian)
-
-```bash
+Linux (Ubuntu/Debian):
+~~~bash
 sudo apt update
 sudo apt install python3 python3-pip python3-venv
-```
+~~~
 
----
+### Шаг 2. Скачивание проекта
 
-## 💻 Установка программы / Program Installation
-
-### Шаг 1: Скачивание проекта / Step 1: Download project
-
-**Вариант А: Через Git (рекомендуется) / Option A: Via Git (recommended)**
-
-```cmd
+~~~cmd
 git clone https://github.com/RudovichBy/ut61e-logger.git
 cd ut61e-logger
-```
+~~~
 
-**Вариант Б: Скачать ZIP / Option B: Download ZIP**
+Или **Code → Download ZIP** и распакуйте архив.
 
-1. Перейдите на страницу репозитория / Go to repository page
-2. Нажмите зелёную кнопку **"Code"** / Click green **"Code"** button
-3. Выберите **"Download ZIP"** / Select **"Download ZIP"**
-4. Распакуйте архив в удобную папку / Extract archive to convenient folder
+### Шаг 3. Виртуальное окружение
 
----
-
-### Шаг 2: Создание виртуального окружения / Step 2: Create virtual environment
-
-```cmd
+~~~cmd
 python -m venv venv
-```
-
----
-
-### Шаг 3: Активация окружения / Step 3: Activate environment
-
-**Windows:**
-```cmd
 venv\Scripts\activate
-```
+~~~
 
-**Linux/Mac:**
-```bash
-source venv/bin/activate
-```
+Linux / macOS: `source venv/bin/activate`
 
-После активации в начале строки появится `(venv)`.
+### Шаг 4. Установка зависимостей
 
----
-
-### Шаг 4: Установка зависимостей / Step 4: Install dependencies
-
-```cmd
+~~~cmd
 python -m pip install --upgrade pip setuptools wheel
 pip install -r requirements.txt
-```
+~~~
 
----
+Для сборки EXE дополнительно: `pip install -r requirements-dev.txt`
 
-### Шаг 5: Запуск / Step 5: Run
+### Шаг 5. Запуск программы
 
-```cmd
+~~~cmd
 python main.py
-```
+~~~
 
 ---
 
-## 🔌 Подключение мультиметра / Multimeter Connection
+## 🔌 Подключение мультиметра
 
-1. **Включите мультиметр** (поверните переключатель из положения OFF)
-2. **Вставьте USB-адаптер** в разъём на задней панели мультиметра
-3. **Подключите USB-кабель** от адаптера к компьютеру
-4. **Активируйте передачу данных:**
-   - На экране мультиметра должен появиться значок **USB** или **SEND**
-   - Если значка нет — нажмите и удерживайте кнопку **SELECT** 2-3 секунды
-
-### Проверка подключения / Connection verification
-
-1. Запустите программу / Run the program
-2. В строке статуса должно появиться:
-   - `Подключено (WCH HID)` — для адаптера WCH CH9329
-   - `Подключено (CP2110)` — для адаптера Silicon Labs CP2110
+1. Включите мультиметр (переключатель из положения OFF)
+2. Вставьте USB-адаптер в разъём на задней панели
+3. Подключите USB-кабель к компьютеру
+4. На экране мультиметра должен появиться значок **USB** или **SEND**;
+   если значка нет — удерживайте **SELECT** 2–3 секунды
+5. В программе нажмите **«Подключить»** — статус станет
+   `Подключено (WCH HID)` или `Подключено (CP2110)`
 
 ---
 
-## 🐛 Решение проблем / Troubleshooting
+## 🐛 Решение проблем
 
-### Ошибка: `python не является внутренней или внешней командой`
+| Ошибка | Решение |
+|---|---|
+| `python не является внутренней или внешней командой` | Переустановите Python с галочкой «Add Python.exe to PATH» |
+| `Unable to create process using …` | Пересоздайте окружение: `rmdir /s /q venv` → `python -m venv venv` → activate → `pip install -r requirements.txt` |
+| `Connection failed: open failed` (CP2110) | Замените драйвер на WinUSB через [Zadig](https://zadig.akeo.ie/) |
+| `ImportError: DLL load failed` | Установите [VC++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) |
 
-**Решение:** Переустановите Python, отметив **"Add Python.exe to PATH"**
-
-### Ошибка: `Unable to create process using ...`
-
-**Решение:** Пересоздайте виртуальное окружение:
-
-```cmd
-deactivate
-rmdir /s /q venv
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-### Ошибка: `Connection failed: open failed` (для CP2110)
-
-**Решение:** Используйте Zadig для замены драйвера на WinUSB:
-1. Скачайте Zadig: https://zadig.akeo.ie/
-2. Запустите от имени администратора
-3. **Options → List All Devices**
-4. Выберите **CP2110** (VID 10C4, PID EA80)
-5. Замените драйвер на **WinUSB**
-6. Перезагрузите компьютер
-
-Подробное решение проблем: [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
+Подробнее: [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
