@@ -7,12 +7,33 @@ import hid
 logging.basicConfig(level=logging.WARNING)
 log = logging.getLogger(__name__)
 
+# ---------------------------------------------------------------------------
+# Протокол UT61E+ (побайтовая расшифровка пакета)
+#
+#   AB CD        заголовок
+#   10           длина далее идущих байт, ВКЛЮЧАЯ checksum (0x10 = 16)
+#   01           mode  — индекс в Measurement._MODE
+#   30           range — символ от '0'
+#   20 20 35 33 2e 35 34   7 символов дисплея (' ' или '-', может быть ' OL.  ')
+#   01 00        progress = b9*10 + b10  (аналоговая шкала прибора)
+#   30           биты: Max(8), Min(4), Hold(2), Rel(1)
+#   34           биты: !Auto(4), Battery(2), HvWarning(1)
+#   30           биты: !DC(8), PeakMax(4), PeakMin(2), BarPol(1)
+#   03 8D        сумма всех предыдущих байт (MSB, LSB)
+#
+# Команды: AB CD 03 <cmd> <sum_hi> <sum_lo>, где sum = cmd + 379
+#   0x5E (94) -> 0x01D9  запрос показания
+#   0x5F (95) -> 0x01DA  запрос имени устройства
+#   Прочие: 65 min_max, 66 not_min_max, 70 range, 71 auto, 72 rel,
+#           73 select2 (Hz/USB), 74 hold, 75 lamp, 76 select1, 77 p_min_max, 78 not_peak
+# ---------------------------------------------------------------------------
 WCH_VID = 0x1A86
 WCH_PID = 0xE429
 CP2110_VID = 0x10C4
 CP2110_PID = 0xEA80
 
 CMD_GET_DATA = [0xAB, 0xCD, 0x03, 0x5E, 0x01, 0xD9]
+CMD_GET_NAME = [0xAB, 0xCD, 0x03, 0x5F, 0x01, 0xDA]
 
 class Measurement:
     _MODE = ['ACV', 'ACmV', 'DCV', 'DCmV', 'Hz', '%', 'OHM', 'CONT', 'DIDOE', 'CAP', 'C', 'F', 'DCuA', 'ACuA', 'DCmA', 'ACmA',
@@ -71,7 +92,7 @@ class Measurement:
         self._data['auto'] = b[12] & 4 == 0
         self._data['battery'] = b[12] & 2 > 0
         self._data['hvwarning'] = b[12] & 1 > 0
-        self._data['dc'] = b[13] & 8 > 0
+        self._data['dc'] = b[13] & 8 > 0  # сырой бит; для AC/DC использовать ac_dc
         self._data['peak_max'] = b[13] & 4 > 0
         self._data['peak_min'] = b[13] & 2 > 0
         self._data['bar_pol'] = b[13] & 1 > 0
@@ -97,6 +118,84 @@ class Measurement:
     @property
     def mode_str(self): return self._data['mode']
 
+    # --- v3.12.0: флаги, которые уже разобраны из пакета ---
+    @property
+    def binary(self):
+        """Исходный пакет (для диагностики)."""
+        return self._data['binary']
+
+    @property
+    def range_char(self):
+        """Диапазон прибора (символ '0'..'7')."""
+        return self._data['range']
+
+    @property
+    def progress(self):
+        """Аналоговая шкала прибора (b9*10 + b10)."""
+        return self._data['progres']
+
+    @property
+    def is_min(self):
+        """Прибор фиксирует MIN."""
+        return self._data['min']
+
+    @property
+    def is_max(self):
+        """Прибор фиксирует MAX."""
+        return self._data['max']
+
+    @property
+    def is_auto(self):
+        """Автовыбор диапазона включён."""
+        return self._data['auto']
+
+    @property
+    def is_dc(self):
+        """Показание постоянного тока/напряжения (DC)."""
+        return self._data['dc']
+
+    @property
+    def is_peak_max(self):
+        """Захват пикового максимума."""
+        return self._data['peak_max']
+
+    @property
+    def is_peak_min(self):
+        """Захват пикового минимума."""
+        return self._data['peak_min']
+
+    @property
+    def bar_pol(self):
+        """Полярность шкалы (значение из пакета)."""
+        return self._data['bar_pol']
+
+    @property
+    def ac_dc(self):
+        """'DC', 'AC', 'AC+DC' или None — по имени режима.
+
+        Бит b[13] & 8 на прошивке UT61E+ не различает AC/DC (0 в обоих случаях),
+        поэтому род тока берётся из имени режима, как на дисплее прибора.
+        """
+        m = (self._data['mode'] or '').upper()
+        if m in ('AC/DC', 'AC+DC', 'AC+DC2'):
+            return 'AC+DC'
+        if m.startswith('AC'):
+            return 'AC'
+        if m.startswith('DC'):
+            return 'DC'
+        return None
+
+    def __str__(self):
+        return (
+            "mode=%s range=%s display=%r unit=%s value=%s overload=%s "
+            "auto=%s ac_dc=%s hold=%s rel=%s min=%s max=%s "
+            "peak_max=%s peak_min=%s bat=%s hv=%s progress=%s"
+            % (self.mode_str, self.range_char, self.display, self.display_unit,
+               ('OL' if self.is_overload else self.value), self.is_overload, self.is_auto, self.ac_dc,
+               self.is_hold, self.is_rel, self.is_min, self.is_max,
+               self.is_peak_max, self.is_peak_min,
+               self.has_battery_warning, self.has_hv_warning, self.progress))
+
 class BaseDriver:
     protocol_name = 'unknown'
     def __init__(self):
@@ -112,6 +211,25 @@ class BaseDriver:
             try: self.dev.close()
             except: pass
             self.dev = None
+    def get_name(self, max_reads=2):
+        """Имя/прошивка устройства. Вызывать ДО start_reading()."""
+        if not self.dev:
+            return None
+        try:
+            self._write_command(CMD_GET_NAME)
+            name = None
+            for _ in range(max_reads):
+                resp = self._read_response()
+                if not resp:
+                    break
+                txt = ''.join(chr(c) for c in resp if 32 <= c < 127).strip()
+                if txt:
+                    name = txt
+            return name or None
+        except Exception as e:
+            log.warning(f'get_name failed: {e}')
+            return None
+
     def start_reading(self, callback):
         self.callback = callback
         self.running = True
@@ -271,3 +389,119 @@ def detect_and_create_driver():
         if cp_devices: return CP2110Driver(), 'CP2110'
     except: pass
     return None, None
+
+
+# ===== v3.12.0-alpha.8: буферизованный парсер (WCH + CP2110) =====
+def _install_buffered_parser():
+    import time as _t
+
+    def _feed(self, data):
+        """Кладём полезную нагрузку HID-репорта в персистентный буфер."""
+        buf = getattr(self, '_rxbuf', None)
+        if buf is None:
+            buf = self._rxbuf = bytearray()
+        if not data:
+            return
+        n = data[0]
+        if 0 < n <= len(data) - 1:
+            buf.extend(bytes(data[1:1 + n]))
+        else:
+            buf.extend(bytes(data[1:]))
+        if len(buf) > 4096:
+            del buf[:-2048]
+
+    def _extract(self):
+        """Ищем AB CD, проверяем длину и сумму; при сбое — ресинхрон."""
+        buf = getattr(self, '_rxbuf', None)
+        if not buf:
+            return None
+        while True:
+            i = buf.find(b'\xab\xcd')
+            if i < 0:
+                if len(buf) > 1:
+                    del buf[:-1]      # оставляем 1 байт: заголовок может разорваться
+                return None
+            if i > 0:
+                del buf[:i]           # выбрасываем мусор до заголовка
+            if len(buf) < 3:
+                return None
+            plen = buf[2]
+            total = 3 + plen
+            if plen < 4 or total > 512:
+                del buf[:2]           # ложный заголовок
+                continue
+            if len(buf) < total:
+                return None           # ждём остаток в следующем чтении
+            packet = bytes(buf[:total])
+            del buf[:total]
+            calc = sum(packet[:-2]) & 0xFFFF
+            recv = (packet[-2] << 8) | packet[-1]
+            if calc == recv:
+                return packet[3:-2]
+            # сумма не сошлась — ищем следующий заголовок
+
+    def _wch_read(self, timeout=2.0):
+        if not self.dev:
+            return None
+        t0 = _t.time()
+        while _t.time() - t0 < timeout:
+            pkt = _extract(self)
+            if pkt is not None:
+                return pkt
+            try:
+                data = self.dev.read(64)
+            except Exception:
+                return None
+            if data:
+                _feed(self, data)
+            else:
+                _t.sleep(0.01)
+        return None
+
+    def _cp_read(self, timeout=2.0):
+        if not self.dev:
+            return None
+        t0 = _t.time()
+        while _t.time() - t0 < timeout:
+            pkt = _extract(self)
+            if pkt is not None:
+                return pkt
+            try:
+                data = self.dev.read(64, timeout_ms=200)
+            except hid.HIDException:
+                self.running = False
+                return None
+            except Exception:
+                return None
+            if data:
+                _feed(self, data)
+            else:
+                _t.sleep(0.005)
+        return None
+
+    BaseDriver._feed = _feed
+    BaseDriver._extract = _extract
+    WCHDriver._read_response = _wch_read
+    CP2110Driver._read_response = _cp_read
+
+    _orig_start = BaseDriver.start_reading
+
+    def start_reading(self, callback):
+        self._rxbuf = bytearray()
+        return _orig_start(self, callback)
+
+    BaseDriver.start_reading = start_reading
+
+    _orig_disc = BaseDriver.disconnect
+
+    def disconnect(self):
+        try:
+            self._rxbuf = bytearray()
+        except Exception:
+            pass
+        return _orig_disc(self)
+
+    BaseDriver.disconnect = disconnect
+
+
+_install_buffered_parser()

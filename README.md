@@ -9,7 +9,7 @@ Professional data logger for UNI-T UT61E+ multimeter
 ![Python](https://img.shields.io/badge/python-3.9+-blue.svg)
 ![PyQt](https://img.shields.io/badge/PyQt-5-green.svg)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
-![Version](https://img.shields.io/badge/version-3.11.0-orange.svg)
+![Version](https://img.shields.io/badge/version-3.12.0-orange.svg)
 ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)
 
 [🇷🇺 Русский](#русский) | [🇬🇧 English](#english)
@@ -33,7 +33,9 @@ Professional data logger for UNI-T UT61E+ multimeter
 ### ✨ Основные возможности
 
 - 📈 **График в реальном времени** — визуализация показаний ~3 Hz
+- ⏸ **Пауза и ручной масштаб графика** — заморозка отрисовки, зум не сбрасывается
 - 📋 **Таблица записей** — автозапись при касании щупом, детектор шума
+- 🔬 **Индикаторы прибора** — имя модели, AUTO/MANUAL, DC/AC, MIN/MAX/PEAK, шкала
 - 📐 **Сравнение с эталоном** — импорт эталонной таблицы CSV/XLSX, допуски, статусы и отчёт об отклонениях
 - ✏️ **Ручное редактирование показаний** — число или `OL` с валидацией
 - 🔧 **Выпадающий список единиц измерения** — Ω, kΩ, MΩ, V, mV, A, mA, uA/μA, Hz, F, mF, uF/μF, nF, pF, °C, °F, %, dB, H, B, NCV
@@ -61,7 +63,7 @@ Professional data logger for UNI-T UT61E+ multimeter
 #### Вариант 1: готовый EXE (рекомендуется)
 
 1. Скачайте последний релиз со страницы [Releases](../../releases)
-2. Запустите `UT61E_Logger_v3.11.0.exe`
+2. Запустите `UT61E_Logger_v3.12.0.exe`
 3. Подключите мультиметр через USB-адаптер и нажмите «Подключить»
 
 > Файл сессии `last_session.json` создаётся рядом с EXE — папка должна быть доступна для записи.
@@ -124,7 +126,9 @@ Supported USB adapters:
 ### ✨ Key Features
 
 - 📈 **Real-time graph** — readings visualization at ~3 Hz
+- ⏸ **Graph pause and manual zoom** — freeze rendering, zoom is preserved
 - 📋 **Records table** — auto-record on probe contact, noise detector
+- 🔬 **Device indicators** — model name, AUTO/MANUAL, DC/AC, MIN/MAX/PEAK, bargraph
 - 📐 **Reference comparison** — import a reference CSV/XLSX table, tolerances, statuses and a deviation report
 - ✏️ **Manual reading editing** — a number or `OL`, with validation
 - 🔧 **Unit dropdown** — Ω, kΩ, MΩ, V, mV, A, mA, uA/μA, Hz, F, mF, uF/μF, nF, pF, °C, °F, %, dB, H, B, NCV
@@ -144,7 +148,7 @@ Supported USB adapters:
 #### Option 1: ready EXE (recommended)
 
 1. Download the latest release from [Releases](../../releases)
-2. Run `UT61E_Logger_v3.11.0.exe`
+2. Run `UT61E_Logger_v3.12.0.exe`
 3. Connect the multimeter via the USB adapter and press Connect
 
 > The session file `last_session.json` is created next to the EXE — the folder must be writable.

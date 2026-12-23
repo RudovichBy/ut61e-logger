@@ -5,6 +5,18 @@ All significant changes to the project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/en/).
 
+## [3.12.0] - 2026-12-22
+
+### ✨ Added
+- **Graph control bar**: Pause, Auto scale and Fit all buttons plus a mode indicator (Auto / Manual zoom / Paused), RU/EN localization
+- **Manual zoom is respected**: mouse wheel, panning and box zoom switch the graph to manual mode — the range is no longer reset; return via Auto scale or the corner A button
+- **Graph pause**: freezes rendering only; data acquisition, auto-record and statistics keep running
+
+### 🔧 Fixed
+- Manual unit edits are persisted: the change reaches the table, `last_session.json`, CSV/XLSX export and reference comparison
+- `update_graph()` forced `setXRange` every ~100 ms, which made the built-in pyqtgraph menu (View All / Mouse Mode / Manual) useless while receiving data
+- Clear button: the slot wrapper used `(self, *a, **kw)`, so PyQt passed the `clicked(bool)` argument and the call raised TypeError; the signature is now explicit
+
 ## [3.11.0] - 2026-12-19
 
 ### ✨ Added

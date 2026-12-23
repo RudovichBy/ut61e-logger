@@ -884,7 +884,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '3.11.0'
+        self.VERSION = '3.12.0'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []
@@ -2310,6 +2310,7 @@ class MainWindow(QMainWindow):
             self.driver.disconnect()
             self.driver = None
             self.protocol = None
+            self._clear_device_name()
             self.status_label.setText(self.i18n.tr('disconnected'))
             self.status_label.setStyleSheet('font-weight: bold; padding: 5px; color: gray;')
             self.btn_connect.setText(self.i18n.tr('connect'))
@@ -2340,6 +2341,7 @@ class MainWindow(QMainWindow):
                 self.status_label.setStyleSheet('font-weight: bold; padding: 5px; color: green;')
                 self.btn_connect.setText(self.i18n.tr('disconnect'))
                 self.btn_record.setEnabled(True)
+                self._query_device_name()
                 self.driver.start_reading(self.on_data_received)
                 self.statusBar().showMessage(self.i18n.tr('receiving'))
                 self.last_was_ol = True
@@ -2434,8 +2436,6 @@ class MainWindow(QMainWindow):
         
         # Статистика и график
         self.update_statistics()
-        from PyQt5.QtWidgets import QApplication
-        QApplication.processEvents()  # Принудительное обновление UI
         self.update_graph()
 
 
@@ -2460,8 +2460,6 @@ class MainWindow(QMainWindow):
                 # === ПРИНУДИТЕЛЬНОЕ ОБНОВЛЕНИЕ ВИДЖЕТОВ ===
                 self.stat_labels['min'].update()
                 self.stat_labels['max'].update()
-                self.stat_labels['min'].repaint()
-                self.stat_labels['max'].repaint()
                 
             except Exception as e:
                 import traceback
@@ -4680,3 +4678,912 @@ def _install_unit_sync():
 
 
 _install_unit_sync()
+
+
+# ===== v3.12.0-alpha.1: пауза графика + ручной зум =====
+GRAPH_UI_STRINGS = {
+    'ru': {
+        'pause': '\u23f8 Пауза',
+        'resume': '\u25b6 Продолжить',
+        'auto': '\U0001f50d Авто-масштаб',
+        'fit': '\u2922 Вписать всё',
+        'st_live': '\u25cf Авто',
+        'st_manual': '\u270b Ручной масштаб',
+        'st_paused': '\u23f8 Пауза',
+        'tip_pause': 'Заморозить отрисовку графика для осмотра. Приём данных продолжается',
+        'tip_auto': 'Вернуть автоматическое слежение за диапазоном осей',
+        'tip_fit': 'Разово вписать все данные в окно',
+    },
+    'en': {
+        'pause': '\u23f8 Pause',
+        'resume': '\u25b6 Resume',
+        'auto': '\U0001f50d Auto scale',
+        'fit': '\u2922 Fit all',
+        'st_live': '\u25cf Auto',
+        'st_manual': '\u270b Manual zoom',
+        'st_paused': '\u23f8 Paused',
+        'tip_pause': 'Freeze graph rendering for inspection. Data acquisition continues',
+        'tip_auto': 'Resume automatic axis range tracking',
+        'tip_fit': 'Fit all data into the view once',
+    },
+}
+
+
+def _install_graph_controls():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_graph_ctrl_installed', False):
+        return
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtWidgets import QHBoxLayout, QPushButton, QLabel, QWidget
+    import numpy as _np
+
+    def _gtr(self, key):
+        lang = getattr(self, 'current_language', 'ru')
+        return GRAPH_UI_STRINGS.get(lang, GRAPH_UI_STRINGS['ru']).get(key, key)
+
+    def _sync(self):
+        b = getattr(self, '_g_pause', None)
+        lbl = getattr(self, '_g_state', None)
+        if b is None or lbl is None:
+            return
+        paused = bool(getattr(self, '_graph_paused', False))
+        manual = bool(getattr(self, '_graph_manual', False))
+        b.blockSignals(True)
+        b.setChecked(paused)
+        b.blockSignals(False)
+        b.setText(_gtr(self, 'resume' if paused else 'pause'))
+        if paused:
+            lbl.setText(_gtr(self, 'st_paused'))
+            lbl.setStyleSheet('color: #ff9800; font-weight: bold; padding: 2px 6px;')
+        elif manual:
+            lbl.setText(_gtr(self, 'st_manual'))
+            lbl.setStyleSheet('color: #3498db; font-weight: bold; padding: 2px 6px;')
+        else:
+            lbl.setText(_gtr(self, 'st_live'))
+            lbl.setStyleSheet('color: #3fb950; font-weight: bold; padding: 2px 6px;')
+
+    def _tips(self):
+        on = bool(getattr(self, 'tooltips_enabled', False))
+        for attr, key in (('_g_pause', 'tip_pause'),
+                          ('_g_auto', 'tip_auto'),
+                          ('_g_fit', 'tip_fit')):
+            w = getattr(self, attr, None)
+            if w is not None:
+                w.setToolTip(_gtr(self, key) if on else '')
+
+    def _set_paused(self, on):
+        self._graph_paused = bool(on)
+        _sync(self)
+
+    def _on_manual(self, *a):
+        if getattr(self, '_graph_setting_range', False):
+            return
+        if not getattr(self, '_graph_manual', False):
+            self._graph_manual = True
+            _sync(self)
+
+    def _set_auto(self, *a):
+        self._graph_manual = False
+        pw = getattr(self, 'plot_widget', None)
+        if pw is not None:
+            try:
+                pw.getViewBox().enableAutoRange()
+            except Exception:
+                pass
+        _sync(self)
+        try:
+            self.update_graph()
+        except Exception:
+            pass
+
+    def _fit_all(self, *a):
+        pw = getattr(self, 'plot_widget', None)
+        if pw is None:
+            return
+        try:
+            self._graph_setting_range = True
+            pw.getViewBox().autoRange()
+        except Exception:
+            pass
+        finally:
+            self._graph_setting_range = False
+
+    def _build(self):
+        host = getattr(self, 'graph_tab', None)
+        pw = getattr(self, 'plot_widget', None)
+        if host is None or pw is None:
+            return
+        lay = host.layout()
+        if lay is None:
+            return
+        bar = QWidget(host)
+        h = QHBoxLayout(bar)
+        h.setContentsMargins(0, 0, 0, 4)
+        h.setSpacing(8)
+        b_pause = QPushButton(_gtr(self, 'pause'), bar)
+        b_pause.setCheckable(True)
+        b_auto = QPushButton(_gtr(self, 'auto'), bar)
+        b_fit = QPushButton(_gtr(self, 'fit'), bar)
+        for b in (b_pause, b_auto, b_fit):
+            b.setFixedHeight(28)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.NoFocus)
+        lbl = QLabel('', bar)
+        h.addWidget(b_pause)
+        h.addWidget(b_auto)
+        h.addWidget(b_fit)
+        h.addWidget(lbl, 1)
+        idx = lay.indexOf(pw)
+        lay.insertWidget(idx if idx >= 0 else 0, bar)
+        self._graph_bar = bar
+        self._g_pause = b_pause
+        self._g_auto = b_auto
+        self._g_fit = b_fit
+        self._g_state = lbl
+        b_pause.toggled.connect(lambda on: _set_paused(self, on))
+        b_auto.clicked.connect(lambda: _set_auto(self))
+        b_fit.clicked.connect(lambda: _fit_all(self))
+        try:
+            vb = pw.getViewBox()
+            if hasattr(vb, 'sigRangeChangedManually'):
+                vb.sigRangeChangedManually.connect(lambda *a: _on_manual(self))
+            else:
+                vb.sigRangeChanged.connect(lambda *a: _on_manual(self))
+        except Exception:
+            pass
+        try:
+            btn = pw.getPlotItem().buttons.get('auto')
+            if btn is not None and hasattr(btn, 'sigClicked'):
+                btn.sigClicked.connect(lambda *a: _set_auto(self))
+        except Exception:
+            pass
+        _tips(self)
+        _sync(self)
+
+    def update_graph(self, *a, **kw):
+        if getattr(self, '_graph_paused', False):
+            return
+        ms = getattr(self, 'measurements', None) or []
+        if len(ms) < 2:
+            return
+        pw = getattr(self, 'plot_widget', None)
+        curve = getattr(self, 'plot_curve', None)
+        if pw is None or curve is None:
+            return
+        n = int(getattr(self, 'max_points', 1000))
+        recent = ms[-n:]
+        x = [i * 0.33 for i in range(len(recent))]
+        y = []
+        for m in recent:
+            if getattr(m, 'is_overload', False):
+                y.append(_np.nan)
+                continue
+            try:
+                y.append(float(m.value))
+            except Exception:
+                y.append(_np.nan)
+        curve.setData(x, y)
+        if not getattr(self, '_graph_manual', False) and len(x) > 1:
+            try:
+                self._graph_setting_range = True
+                pw.setXRange(x[0], x[-1], padding=0.05)
+            except Exception:
+                pass
+            finally:
+                self._graph_setting_range = False
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        self._graph_paused = False
+        self._graph_manual = False
+        self._graph_setting_range = False
+        try:
+            _build(self)
+        except Exception:
+            pass
+
+    MW.__init__ = __init__
+    MW.update_graph = update_graph
+
+    orig_rt = getattr(MW, 'retranslate_ui', None)
+    if orig_rt is not None:
+        def retranslate_ui(self, *a, **kw):
+            r = orig_rt(self, *a, **kw)
+            try:
+                if getattr(self, '_g_auto', None) is not None:
+                    self._g_auto.setText(_gtr(self, 'auto'))
+                if getattr(self, '_g_fit', None) is not None:
+                    self._g_fit.setText(_gtr(self, 'fit'))
+                _tips(self)
+                _sync(self)
+            except Exception:
+                pass
+            return r
+        MW.retranslate_ui = retranslate_ui
+
+    orig_clear = getattr(MW, 'clear_data', None)
+    if orig_clear is not None:
+        def clear_data(self):
+            r = orig_clear(self)
+            self._graph_manual = False
+            _sync(self)
+            return r
+        MW.clear_data = clear_data
+
+    MW._graph_tr = _gtr
+    MW._graph_sync_ui = _sync
+    MW._graph_set_auto = _set_auto
+    MW._graph_ctrl_installed = True
+
+
+_install_graph_controls()
+
+
+# ===== v3.12.0: панель графика + ручной зум =====
+GRAPH_UI_STRINGS = {
+    'ru': {
+        'pause': '\u23f8 Пауза', 'resume': '\u25b6 Продолжить',
+        'auto': '\U0001f50d Авто-масштаб', 'fit': '\u2922 Вписать всё',
+        'st_live': '\u25cf Авто', 'st_manual': '\u270b Ручной масштаб',
+        'st_paused': '\u23f8 Пауза',
+        'tip_pause': 'Заморозить отрисовку графика. Приём данных продолжается',
+        'tip_auto': 'Вернуть автоматическое слежение за диапазоном осей',
+        'tip_fit': 'Разово вписать все данные в окно',
+    },
+    'en': {
+        'pause': '\u23f8 Pause', 'resume': '\u25b6 Resume',
+        'auto': '\U0001f50d Auto scale', 'fit': '\u2922 Fit all',
+        'st_live': '\u25cf Auto', 'st_manual': '\u270b Manual zoom',
+        'st_paused': '\u23f8 Paused',
+        'tip_pause': 'Freeze graph rendering. Data acquisition continues',
+        'tip_auto': 'Resume automatic axis range tracking',
+        'tip_fit': 'Fit all data into the view once',
+    },
+}
+
+
+def _install_graph_controls():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_graph_ctrl_installed', False):
+        return
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtWidgets import QHBoxLayout, QPushButton, QLabel, QWidget
+    import numpy as _np
+
+    def _gtr(self, key):
+        lang = getattr(self, 'current_language', 'ru')
+        return GRAPH_UI_STRINGS.get(lang, GRAPH_UI_STRINGS['ru']).get(key, key)
+
+    def _sync(self):
+        b = getattr(self, '_g_pause', None)
+        lbl = getattr(self, '_g_state', None)
+        if b is None or lbl is None:
+            return
+        paused = bool(getattr(self, '_graph_paused', False))
+        manual = bool(getattr(self, '_graph_manual', False))
+        b.blockSignals(True)
+        b.setChecked(paused)
+        b.blockSignals(False)
+        b.setText(_gtr(self, 'resume' if paused else 'pause'))
+        if paused:
+            lbl.setText(_gtr(self, 'st_paused'))
+            lbl.setStyleSheet('color: #ff9800; font-weight: bold; padding: 2px 6px;')
+        elif manual:
+            lbl.setText(_gtr(self, 'st_manual'))
+            lbl.setStyleSheet('color: #3498db; font-weight: bold; padding: 2px 6px;')
+        else:
+            lbl.setText(_gtr(self, 'st_live'))
+            lbl.setStyleSheet('color: #3fb950; font-weight: bold; padding: 2px 6px;')
+
+    def _tips(self):
+        on = bool(getattr(self, 'tooltips_enabled', False))
+        for attr, key in (('_g_pause', 'tip_pause'), ('_g_auto', 'tip_auto'),
+                          ('_g_fit', 'tip_fit')):
+            wg = getattr(self, attr, None)
+            if wg is not None:
+                wg.setToolTip(_gtr(self, key) if on else '')
+
+    def _set_paused(self, on):
+        self._graph_paused = bool(on)
+        _sync(self)
+
+    def _on_manual(self, *a):
+        if getattr(self, '_graph_setting_range', False):
+            return
+        if not getattr(self, '_graph_manual', False):
+            self._graph_manual = True
+            _sync(self)
+
+    def _set_auto(self, *a):
+        self._graph_manual = False
+        pw = getattr(self, 'plot_widget', None)
+        if pw is not None:
+            try:
+                pw.getViewBox().enableAutoRange()
+            except Exception:
+                pass
+        _sync(self)
+        try:
+            self.update_graph()
+        except Exception:
+            pass
+
+    def _fit_all(self, *a):
+        pw = getattr(self, 'plot_widget', None)
+        if pw is None:
+            return
+        try:
+            self._graph_setting_range = True
+            pw.getViewBox().autoRange()
+        except Exception:
+            pass
+        finally:
+            self._graph_setting_range = False
+
+    def _build(self):
+        host = getattr(self, 'graph_tab', None)
+        pw = getattr(self, 'plot_widget', None)
+        if host is None or pw is None:
+            return
+        lay = host.layout()
+        if lay is None:
+            return
+        bar = QWidget(host)
+        h = QHBoxLayout(bar)
+        h.setContentsMargins(0, 0, 0, 4)
+        h.setSpacing(8)
+        b_pause = QPushButton(_gtr(self, 'pause'), bar)
+        b_pause.setCheckable(True)
+        b_auto = QPushButton(_gtr(self, 'auto'), bar)
+        b_fit = QPushButton(_gtr(self, 'fit'), bar)
+        for b in (b_pause, b_auto, b_fit):
+            b.setFixedHeight(28)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.NoFocus)
+        lbl = QLabel('', bar)
+        h.addWidget(b_pause)
+        h.addWidget(b_auto)
+        h.addWidget(b_fit)
+        h.addWidget(lbl, 1)
+        idx = lay.indexOf(pw)
+        lay.insertWidget(idx if idx >= 0 else 0, bar)
+        self._graph_bar = bar
+        self._g_pause = b_pause
+        self._g_auto = b_auto
+        self._g_fit = b_fit
+        self._g_state = lbl
+        b_pause.toggled.connect(lambda on: _set_paused(self, on))
+        b_auto.clicked.connect(lambda: _set_auto(self))
+        b_fit.clicked.connect(lambda: _fit_all(self))
+        try:
+            vb = pw.getViewBox()
+            if hasattr(vb, 'sigRangeChangedManually'):
+                vb.sigRangeChangedManually.connect(lambda *a: _on_manual(self))
+            else:
+                vb.sigRangeChanged.connect(lambda *a: _on_manual(self))
+        except Exception:
+            pass
+        try:
+            btn = pw.getPlotItem().buttons.get('auto')
+            if btn is not None and hasattr(btn, 'sigClicked'):
+                btn.sigClicked.connect(lambda *a: _set_auto(self))
+        except Exception:
+            pass
+        _tips(self)
+        _sync(self)
+
+    def update_graph(self, *a, **kw):
+        if getattr(self, '_graph_paused', False):
+            return
+        ms = getattr(self, 'measurements', None) or []
+        if len(ms) < 2:
+            return
+        pw = getattr(self, 'plot_widget', None)
+        curve = getattr(self, 'plot_curve', None)
+        if pw is None or curve is None:
+            return
+        n = int(getattr(self, 'max_points', 1000))
+        recent = ms[-n:]
+        x = [i * 0.33 for i in range(len(recent))]
+        y = []
+        for m in recent:
+            if getattr(m, 'is_overload', False):
+                y.append(_np.nan)
+                continue
+            try:
+                y.append(float(m.value))
+            except Exception:
+                y.append(_np.nan)
+        curve.setData(x, y)
+        if not getattr(self, '_graph_manual', False) and len(x) > 1:
+            try:
+                self._graph_setting_range = True
+                pw.setXRange(x[0], x[-1], padding=0.05)
+            except Exception:
+                pass
+            finally:
+                self._graph_setting_range = False
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        self._graph_paused = False
+        self._graph_manual = False
+        self._graph_setting_range = False
+        try:
+            _build(self)
+        except Exception:
+            pass
+
+    MW.__init__ = __init__
+    MW.update_graph = update_graph
+
+    orig_rt = getattr(MW, 'retranslate_ui', None)
+    if orig_rt is not None:
+        def retranslate_ui(self, *a, **kw):
+            r = orig_rt(self, *a, **kw)
+            try:
+                if getattr(self, '_g_auto', None) is not None:
+                    self._g_auto.setText(_gtr(self, 'auto'))
+                if getattr(self, '_g_fit', None) is not None:
+                    self._g_fit.setText(_gtr(self, 'fit'))
+                _tips(self)
+                _sync(self)
+            except Exception:
+                pass
+            return r
+        MW.retranslate_ui = retranslate_ui
+
+    orig_clear = getattr(MW, 'clear_data', None)
+    if orig_clear is not None:
+        def clear_data(self):
+            r = orig_clear(self)
+            self._graph_manual = False
+            _sync(self)
+            return r
+        MW.clear_data = clear_data
+
+    MW._graph_sync_ui = _sync
+    MW._graph_set_auto = _set_auto
+    MW._graph_ctrl_installed = True
+
+
+_install_graph_controls()
+
+
+# ===== v3.12.0-alpha.3: индикаторы прибора + имя устройства =====
+DEVICE_UI_STRINGS = {
+    'ru': {'bar': 'Шкала прибора:',
+           'tip_bar': 'Аналоговая шкала самого мультиметра (поле progress из пакета)',
+           'tip_name': 'Модель / прошивка, сообщённые прибором',
+           'name_unknown': 'имя не сообщено'},
+    'en': {'bar': 'Device bar:',
+           'tip_bar': 'Analog bargraph reported by the multimeter (packet progress field)',
+           'tip_name': 'Model / firmware reported by the device',
+           'name_unknown': 'name not reported'},
+}
+DC_AC_MODES = {'ACV', 'DCV', 'ACmV', 'DCmV', 'DCA', 'ACA', 'DCmA', 'ACmA',
+               'DCuA', 'ACuA', 'AC/DC', 'AC+DC', 'AC+DC2', 'LPF', 'LozV'}
+
+
+def _install_device_info():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_device_info_installed', False):
+        return
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtWidgets import (QLabel, QWidget, QHBoxLayout, QProgressBar,
+                                 QLayout)
+
+    def _dtr(self, key):
+        lang = getattr(self, 'current_language', 'ru')
+        return DEVICE_UI_STRINGS.get(lang, DEVICE_UI_STRINGS['ru']).get(key, key)
+
+    def _find_layout(w):
+        par = w.parentWidget()
+        while par is not None:
+            for lay in par.findChildren(QLayout):
+                if lay.indexOf(w) >= 0 and hasattr(lay, 'insertWidget'):
+                    return lay
+            par = par.parentWidget()
+        return None
+
+    def _build_name(self):
+        sl = getattr(self, 'status_label', None)
+        if sl is None:
+            return
+        lay = _find_layout(sl)
+        if lay is None:
+            return
+        lbl = QLabel('', sl.parentWidget())
+        lbl.setStyleSheet('color: #3498db; font-weight: bold; padding: 5px 2px;')
+        lbl.setVisible(False)
+        i = lay.indexOf(sl)
+        lay.insertWidget(i + 1 if i >= 0 else 1, lbl)
+        self._dev_name_label = lbl
+
+    def _build_bar(self):
+        grp = getattr(self, 'display_group', None)
+        if grp is None or grp.layout() is None:
+            return
+        host = QWidget(grp)
+        h = QHBoxLayout(host)
+        h.setContentsMargins(0, 2, 0, 0)
+        h.setSpacing(8)
+        cap = QLabel(_dtr(self, 'bar'), host)
+        bar = QProgressBar(host)
+        bar.setRange(0, 60)
+        bar.setValue(0)
+        bar.setTextVisible(True)
+        bar.setFormat('%v')
+        bar.setFixedHeight(16)
+        h.addWidget(cap)
+        h.addWidget(bar, 1)
+        grp.layout().addWidget(host)
+        self._bar_caption = cap
+        self._bar_widget = bar
+        self._bar_host = host
+        self._bar_max = 60
+        self._bar_mode = None
+
+    def _query_device_name(self):
+        lbl = getattr(self, '_dev_name_label', None)
+        if lbl is None:
+            return
+        name = None
+        drv = getattr(self, 'driver', None)
+        try:
+            if drv is not None and hasattr(drv, 'get_name'):
+                name = drv.get_name()
+        except Exception:
+            name = None
+        if name:
+            lbl.setText('\u00b7 ' + name)
+            lbl.setToolTip(_dtr(self, 'tip_name'))
+            lbl.setVisible(True)
+        else:
+            lbl.setText('')
+            lbl.setVisible(False)
+
+    def _clear_device_name(self):
+        lbl = getattr(self, '_dev_name_label', None)
+        if lbl is not None:
+            lbl.setText('')
+            lbl.setVisible(False)
+
+    def _decorate(self):
+        if getattr(self, '_deco_busy', False):
+            return
+        ms = getattr(self, 'measurements', None) or []
+        if not ms:
+            return
+        m = ms[-1]
+        self._deco_busy = True
+        try:
+            mode = getattr(m, 'mode_str', '')
+            lbl = getattr(self, 'mode_label', None)
+            if lbl is not None:
+                base = '%s: %s  |  %s: %s' % (
+                    self.i18n.tr('mode'), mode,
+                    self.i18n.tr('unit'), getattr(m, 'display_unit', ''))
+                extra = []
+                if hasattr(m, 'is_auto'):
+                    extra.append('AUTO' if m.is_auto else 'MANUAL')
+                _ad = getattr(m, 'ac_dc', None)
+                if _ad:
+                    extra.append(_ad)
+                _txt = base + ('  |  ' + '  |  '.join(extra) if extra else '')
+                if lbl.text() != _txt:
+                    lbl.setText(_txt)
+            fl = getattr(self, 'status_flags_label', None)
+            if fl is not None:
+                flags = []
+                if getattr(m, 'is_hold', False):
+                    flags.append(self.i18n.tr('hold'))
+                if getattr(m, 'is_rel', False):
+                    flags.append(self.i18n.tr('rel'))
+                if getattr(m, 'is_min', False):
+                    flags.append('MIN')
+                if getattr(m, 'is_max', False):
+                    flags.append('MAX')
+                if getattr(m, 'is_peak_max', False):
+                    flags.append('PEAK\u2191')
+                if getattr(m, 'is_peak_min', False):
+                    flags.append('PEAK\u2193')
+                if getattr(m, 'has_battery_warning', False):
+                    flags.append(self.i18n.tr('low_bat'))
+                if getattr(m, 'has_hv_warning', False):
+                    flags.append(self.i18n.tr('hv_warn'))
+                _ft = '  '.join(flags)
+                if fl.text() != _ft:
+                    fl.setText(_ft)
+            bar = getattr(self, '_bar_widget', None)
+            if bar is not None:
+                if self._bar_mode != mode:
+                    self._bar_mode = mode
+                    self._bar_max = 60
+                    bar.setRange(0, 60)
+                try:
+                    val = int(getattr(m, 'progress', 0) or 0)
+                except Exception:
+                    val = 0
+                if val < 0:
+                    val = 0
+                if val > self._bar_max:
+                    self._bar_max = ((val // 10) + 1) * 10
+                    bar.setRange(0, self._bar_max)
+                _bv = min(val, self._bar_max)
+                if bar.value() != _bv:
+                    bar.setValue(_bv)
+                bar.setToolTip(_dtr(self, 'tip_bar') if
+                               getattr(self, 'tooltips_enabled', False) else '')
+        except Exception:
+            pass
+        finally:
+            self._deco_busy = False
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        self._deco_busy = False
+        try:
+            _build_name(self)
+            _build_bar(self)
+        except Exception:
+            pass
+
+    MW.__init__ = __init__
+
+    orig_ui = getattr(MW, 'update_ui', None)
+    if orig_ui is not None:
+        def update_ui(self):
+            r = orig_ui(self)
+            try:
+                _decorate(self)
+            except Exception:
+                pass
+            return r
+        MW.update_ui = update_ui
+
+    orig_rt = getattr(MW, 'retranslate_ui', None)
+    if orig_rt is not None:
+        def retranslate_ui(self, *a, **kw):
+            r = orig_rt(self, *a, **kw)
+            try:
+                cap = getattr(self, '_bar_caption', None)
+                if cap is not None:
+                    cap.setText(_dtr(self, 'bar'))
+                lbl = getattr(self, '_dev_name_label', None)
+                if lbl is not None and lbl.isVisible():
+                    lbl.setToolTip(_dtr(self, 'tip_name'))
+                _decorate(self)
+            except Exception:
+                pass
+            return r
+        MW.retranslate_ui = retranslate_ui
+
+    MW._query_device_name = _query_device_name
+    MW._clear_device_name = _clear_device_name
+    MW._device_decorate = _decorate
+    MW._device_info_installed = True
+
+
+_install_device_info()
+
+
+# ===== v3.12.0-alpha.6: стабильные метки дисплея =====
+def _install_stable_labels():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_stable_labels_installed', False):
+        return
+    import re as _re
+
+    DCAC = globals().get('DC_AC_MODES') or {
+        'ACV', 'DCV', 'ACmV', 'DCmV', 'DCA', 'ACA', 'DCmA', 'ACmA',
+        'DCuA', 'ACuA', 'AC/DC', 'AC+DC', 'AC+DC2', 'LPF', 'LozV'}
+
+    _SUF = _re.compile(r'(?:\s*\|\s*(?:AUTO|MANUAL|AC\+DC|DC|AC)\s*)+$')
+    _TOK = ('MIN', 'MAX', 'PEAK\u2191', 'PEAK\u2193')
+
+    def _latest(self):
+        ms = getattr(self, 'measurements', None) or []
+        return ms[-1] if ms else None
+
+    def _mode_final(self, text):
+        t = _SUF.sub('', text or '').rstrip()
+        m = _latest(self)
+        if m is None:
+            return t
+        parts = []
+        if hasattr(m, 'is_auto'):
+            parts.append('AUTO' if m.is_auto else 'MANUAL')
+        _ad = getattr(m, 'ac_dc', None)
+        if _ad:
+            parts.append(_ad)
+        return t + ('  |  ' + '  |  '.join(parts) if parts else '')
+
+    def _flags_final(self, text):
+        base = (text or '').strip()
+        parts = [x for x in base.split('  ') if x and x not in _TOK]
+        m = _latest(self)
+        if m is not None:
+            if getattr(m, 'is_min', False):
+                parts.append('MIN')
+            if getattr(m, 'is_max', False):
+                parts.append('MAX')
+            if getattr(m, 'is_peak_max', False):
+                parts.append('PEAK\u2191')
+            if getattr(m, 'is_peak_min', False):
+                parts.append('PEAK\u2193')
+        return '  '.join(parts)
+
+    def _hook(self):
+        for attr, fn in (('mode_label', _mode_final),
+                         ('status_flags_label', _flags_final)):
+            lbl = getattr(self, attr, None)
+            if lbl is None or getattr(lbl, '_stable_hooked', False):
+                continue
+            orig = lbl.setText
+
+            def make(lbl=lbl, orig=orig, fn=fn, owner=self):
+                def setText(text):
+                    new = fn(owner, text)
+                    if lbl.text() != new:
+                        orig(new)
+                return setText
+
+            lbl.setText = make()
+            lbl._stable_hooked = True
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        try:
+            _hook(self)
+        except Exception:
+            pass
+
+    MW.__init__ = __init__
+    MW._stable_labels_hook = _hook
+    MW._stable_labels_installed = True
+
+
+_install_stable_labels()
+
+
+# ===== v3.12.0-alpha.8: очередь CSV (запись в GUI-потоке) =====
+def _install_csv_queue():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_csv_queue_installed', False):
+        return
+    import queue as _queue
+    from datetime import datetime as _dt
+
+    def _clear(self):
+        q = getattr(self, '_csv_queue', None)
+        if q is None:
+            return
+        while True:
+            try:
+                q.get_nowait()
+            except _queue.Empty:
+                break
+            except Exception:
+                break
+
+    def _drain(self, limit=500):
+        """Пишем накопленные строки. Вызывается ТОЛЬКО из GUI-потока."""
+        q = getattr(self, '_csv_queue', None)
+        w = getattr(self, 'csv_writer', None)
+        if q is None or w is None or not getattr(self, 'is_recording', False):
+            return 0
+        n = 0
+        while n < limit:
+            try:
+                row = q.get_nowait()
+            except _queue.Empty:
+                break
+            except Exception:
+                break
+            try:
+                w.writerow(row)
+                n += 1
+            except Exception:
+                break
+        return n
+
+    def on_data_received(self, measurement):
+        """Поток драйвера: только буферизация, никакого файлового I/O."""
+        ms = self.measurements
+        ms.append(measurement)
+        if len(ms) > 100000:
+            self.measurements = ms[-50000:]
+        self.pending_measurements.append(measurement)
+        if not getattr(self, 'is_recording', False):
+            return
+        q = getattr(self, '_csv_queue', None)
+        if q is None:
+            return
+        try:
+            val = 'OL' if measurement.is_overload else str(measurement.value)
+        except Exception:
+            val = 'OL'
+        try:
+            q.put_nowait([_dt.now().isoformat(), val,
+                          measurement.display_unit, measurement.mode_str,
+                          measurement.is_hold, measurement.is_rel,
+                          measurement.has_battery_warning,
+                          measurement.has_hv_warning])
+        except Exception:
+            pass          # очередь переполнена — строка отбрасывается
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        self._csv_queue = _queue.Queue(maxsize=10000)
+
+    MW.__init__ = __init__
+    MW.on_data_received = on_data_received
+
+    orig_ui = getattr(MW, 'update_ui', None)
+    if orig_ui is not None:
+        def update_ui(self):
+            try:
+                _drain(self)
+            except Exception:
+                pass
+            return orig_ui(self)
+        MW.update_ui = update_ui
+
+    orig_toggle = getattr(MW, 'toggle_recording', None)
+    if orig_toggle is not None:
+        def toggle_recording(self):
+            was = bool(getattr(self, 'is_recording', False))
+            if was:
+                try:
+                    _drain(self, limit=100000)   # флаш ДО закрытия файла
+                except Exception:
+                    pass
+            r = orig_toggle(self)
+            now = bool(getattr(self, 'is_recording', False))
+            if was and not now:
+                self.csv_writer = None
+            if was != now:
+                _clear(self)
+            return r
+        MW.toggle_recording = toggle_recording
+
+    orig_close = getattr(MW, 'closeEvent', None)
+
+    def closeEvent(self, event):
+        try:
+            if getattr(self, 'is_recording', False):
+                _drain(self, limit=100000)
+                f = getattr(self, 'log_file', None)
+                self.csv_writer = None
+                self.is_recording = False
+                self.log_file = None
+                if f is not None:
+                    try:
+                        f.flush()
+                        f.close()
+                    except Exception:
+                        pass
+                _clear(self)
+        except Exception:
+            pass
+        if orig_close is not None:
+            return orig_close(self, event)
+        event.accept()
+
+    MW.closeEvent = closeEvent
+    MW._csv_drain = _drain
+    MW._csv_queue_installed = True
+
+
+_install_csv_queue()
