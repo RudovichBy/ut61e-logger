@@ -33,8 +33,10 @@ Professional data logger for UNI-T UT61E+ multimeter
 ### ✨ Основные возможности
 
 - 📈 **График в реальном времени** — визуализация показаний ~3 Hz
+- ⏸ **Пауза и ручной масштаб графика** — заморозка отрисовки, зум не сбрасывается, меню pyqtgraph работает
 - ⏸ **Пауза и ручной масштаб графика** — заморозка отрисовки, зум не сбрасывается
 - 📋 **Таблица записей** — автозапись при касании щупом, детектор шума
+- 🔬 **Индикаторы прибора** — имя модели, AUTO/MANUAL, DC/AC, MIN/MAX/PEAK, аналоговая шкала
 - 🔬 **Индикаторы прибора** — имя модели, AUTO/MANUAL, DC/AC, MIN/MAX/PEAK, шкала
 - 📐 **Сравнение с эталоном** — импорт эталонной таблицы CSV/XLSX, допуски, статусы и отчёт об отклонениях
 - ✏️ **Ручное редактирование показаний** — число или `OL` с валидацией
@@ -43,6 +45,7 @@ Professional data logger for UNI-T UT61E+ multimeter
 - 💾 **JSON-сессия таблицы** — автосохранение рядом с EXE и восстановление при старте
 - 🌈 **Цветовая индикация диода** — КЗ / Шоттки / кремний / LED
 - 🔴 **Выделение КЗ** в режимах прозвонки и диода с настраиваемыми порогами
+- 🎛 **Управление мультиметром** (экспериментально) — HOLD, REL, подсветка, фиксация диапазона
 - 💬 **Пресеты комментариев** (RU/EN) с управлением списком
 - 🔤 **Настройка шрифта таблицы** — размер 6–28 и жирность
 - 📌 **Плавающее окно** — поверх всех окон, прозрачность, сворачивание, темы
@@ -126,8 +129,10 @@ Supported USB adapters:
 ### ✨ Key Features
 
 - 📈 **Real-time graph** — readings visualization at ~3 Hz
+- ⏸ **Graph pause and manual zoom** — freeze rendering, zoom is preserved, pyqtgraph menu works
 - ⏸ **Graph pause and manual zoom** — freeze rendering, zoom is preserved
 - 📋 **Records table** — auto-record on probe contact, noise detector
+- 🔬 **Device indicators** — model name, AUTO/MANUAL, DC/AC, MIN/MAX/PEAK, analog bargraph
 - 🔬 **Device indicators** — model name, AUTO/MANUAL, DC/AC, MIN/MAX/PEAK, bargraph
 - 📐 **Reference comparison** — import a reference CSV/XLSX table, tolerances, statuses and a deviation report
 - ✏️ **Manual reading editing** — a number or `OL`, with validation
@@ -136,6 +141,7 @@ Supported USB adapters:
 - 💾 **JSON table session** — autosave next to the EXE and restore on startup
 - 🌈 **Diode color indication** — short / Schottky / silicon / LED
 - 🔴 **Short-circuit highlighting** with adjustable thresholds
+- 🎛 **Multimeter control** (experimental) — HOLD, REL, backlight, range lock
 - 💬 **Comment presets** (RU/EN) with list management
 - 🔤 **Table font settings** — size 6–28 and bold
 - 📌 **Floating window** — always on top, opacity, collapse, themes

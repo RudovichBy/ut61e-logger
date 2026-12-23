@@ -505,3 +505,78 @@ def _install_buffered_parser():
 
 
 _install_buffered_parser()
+
+
+# ===== v3.12.0-alpha.10: управление прибором (экспериментально) =====
+CMD_CODES = {
+    'min_max': 65, 'not_min_max': 66, 'range': 70, 'auto': 71, 'rel': 72,
+    'select2': 73, 'hold': 74, 'lamp': 75, 'select1': 76,
+    'p_min_max': 77, 'not_peak': 78,
+}
+
+
+def _install_remote_commands():
+    import queue as _q
+
+    def send_command(self, cmd):
+        """Ставит команду в очередь. Выполняется в потоке опроса, без гонки."""
+        code = CMD_CODES.get(cmd) if isinstance(cmd, str) else cmd
+        if not isinstance(code, int):
+            return False
+        q = getattr(self, '_cmd_queue', None)
+        if q is None:
+            q = self._cmd_queue = _q.Queue()
+        try:
+            q.put_nowait(code)
+            return True
+        except Exception:
+            return False
+
+    def _process_commands(self):
+        q = getattr(self, '_cmd_queue', None)
+        if q is None:
+            return
+        while True:
+            try:
+                code = q.get_nowait()
+            except _q.Empty:
+                break
+            except Exception:
+                break
+            s = code + 379
+            pkt = [0xAB, 0xCD, 0x03, code & 0xFF, (s >> 8) & 0xFF, s & 0xFF]
+            try:
+                self._write_command(pkt)
+                self._read_response()   # поглощаем ответ прибора
+            except Exception as e:
+                log.warning(f'send_command failed: {e}')
+
+    BaseDriver.send_command = send_command
+    BaseDriver._process_commands = _process_commands
+
+    for _cls in (WCHDriver, CP2110Driver):
+        _orig = _cls._read_loop
+
+        def _make(orig):
+            def _read_loop(self):
+                # оборачиваем опрос: перед каждым запросом сливаем очередь команд
+                _orig_write = self._write_command
+
+                def _write_with_cmds(cmd_list):
+                    try:
+                        self._process_commands()
+                    except Exception:
+                        pass
+                    return _orig_write(cmd_list)
+
+                self._write_command = _write_with_cmds
+                try:
+                    return orig(self)
+                finally:
+                    self._write_command = _orig_write
+            return _read_loop
+
+        _cls._read_loop = _make(_orig)
+
+
+_install_remote_commands()

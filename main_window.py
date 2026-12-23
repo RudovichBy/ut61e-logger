@@ -5587,3 +5587,205 @@ def _install_csv_queue():
 
 
 _install_csv_queue()
+
+
+# ===== v3.12.0-alpha.10: управление прибором (экспериментально) =====
+DEVICE_CMD_STRINGS = {
+    'ru': {
+        'menu_on': 'Управление прибором (экспериментально)',
+        'group': 'Управление прибором · экспериментально',
+        'warn_title': 'Экспериментальная функция',
+        'warn': ('Команды управляют реальным мультиметром:\n'
+                 '· REL обнуляет показания относительно текущего\n'
+                 '· RANGE отключает автовыбор диапазона\n'
+                 '· HOLD замораживает показание\n\n'
+                 'Включить панель управления прибором?'),
+        'lamp': '💡 Подсветка', 'hold': '⏸ HOLD', 'rel': 'Δ REL',
+        'range': '🔒 RANGE', 'auto': '🔄 AUTO',
+        'minmax': '↕ MIN/MAX', 'peak': '⚡ PEAK',
+        'tip': 'Отправляет команду на прибор. Эффект — в течение ~0.3 с',
+    },
+    'en': {
+        'menu_on': 'Device control (experimental)',
+        'group': 'Device control · experimental',
+        'warn_title': 'Experimental feature',
+        'warn': ('Commands control the real multimeter:\n'
+                 '· REL zeroes readings relative to current\n'
+                 '· RANGE disables auto-ranging\n'
+                 '· HOLD freezes the reading\n\n'
+                 'Enable the device control panel?'),
+        'lamp': '💡 Backlight', 'hold': '⏸ HOLD', 'rel': 'Δ REL',
+        'range': '🔒 RANGE', 'auto': '🔄 AUTO',
+        'minmax': '↕ MIN/MAX', 'peak': '⚡ PEAK',
+        'tip': 'Sends a command to the device. Effect within ~0.3 s',
+    },
+}
+
+
+def _install_device_control():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_device_control_installed', False):
+        return
+    from PyQt5.QtCore import Qt, QSettings
+    from PyQt5.QtWidgets import (QGroupBox, QHBoxLayout, QPushButton, QMessageBox)
+
+    def _tr(self, key):
+        lang = getattr(self, 'current_language', 'ru')
+        return DEVICE_CMD_STRINGS.get(lang, DEVICE_CMD_STRINGS['ru']).get(key, key)
+
+    def _send(self, cmd):
+        drv = getattr(self, 'driver', None)
+        if drv is not None and hasattr(drv, 'send_command'):
+            drv.send_command(cmd)
+
+    def _build(self):
+        grp = getattr(self, 'display_group', None)
+        if grp is None or grp.layout() is None:
+            return
+        box = QGroupBox(_tr(self, 'group'), grp)
+        h = QHBoxLayout(box)
+        h.setContentsMargins(8, 4, 8, 4)
+        h.setSpacing(6)
+        self._dev_btns = {}
+        for key, cmd in (('lamp', 'lamp'), ('hold', 'hold'), ('rel', 'rel'),
+                         ('range', 'range'), ('auto', 'auto'),
+                         ('minmax', 'min_max'), ('peak', 'p_min_max')):
+            b = QPushButton(_tr(self, key), box)
+            b.setFixedHeight(28)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.setToolTip(_tr(self, 'tip'))
+            b.clicked.connect(lambda _c, k=key: _on_click(self, k))
+            h.addWidget(b)
+            self._dev_btns[key] = b
+        h.addStretch()
+        grp.layout().addWidget(box)
+        self._dev_box = box
+        box.setVisible(bool(getattr(self, '_dev_enabled', False)))
+        _refresh_enabled(self)
+
+    def _on_click(self, key):
+        # переключатели: отправляем обратную команду, если флаг уже включён
+        ms = getattr(self, 'measurements', None) or []
+        m = ms[-1] if ms else None
+        if key == 'minmax':
+            on = bool(getattr(m, 'is_min', False) or getattr(m, 'is_max', False))
+            _send(self, 'not_min_max' if on else 'min_max')
+        elif key == 'peak':
+            on = bool(getattr(m, 'is_peak_max', False) or getattr(m, 'is_peak_min', False))
+            _send(self, 'not_peak' if on else 'p_min_max')
+        else:
+            _send(self, {'lamp': 'lamp', 'hold': 'hold', 'rel': 'rel',
+                         'range': 'range', 'auto': 'auto'}.get(key, key))
+
+    def _refresh_enabled(self):
+        on = bool(getattr(self, 'driver', None)) and bool(getattr(self, '_dev_enabled', False))
+        for b in getattr(self, '_dev_btns', {}).values():
+            b.setEnabled(on)
+
+    def _update(self):
+        box = getattr(self, '_dev_box', None)
+        if box is None:
+            return
+        box.setVisible(bool(getattr(self, '_dev_enabled', False)))
+        _refresh_enabled(self)
+        if not getattr(self, '_dev_enabled', False):
+            return
+        ms = getattr(self, 'measurements', None) or []
+        if not ms:
+            return
+        m = ms[-1]
+        btns = getattr(self, '_dev_btns', {})
+        states = {
+            'hold': bool(getattr(m, 'is_hold', False)),
+            'rel': bool(getattr(m, 'is_rel', False)),
+            'minmax': bool(getattr(m, 'is_min', False) or getattr(m, 'is_max', False)),
+            'peak': bool(getattr(m, 'is_peak_max', False) or getattr(m, 'is_peak_min', False)),
+            'auto': bool(getattr(m, 'is_auto', False)),
+            'range': not bool(getattr(m, 'is_auto', True)),
+        }
+        for key, active in states.items():
+            b = btns.get(key)
+            if b is None:
+                continue
+            b.setStyleSheet('font-weight: bold; color: #ffffff; background: #3498db;'
+                            if active else '')
+
+    def _toggle(self):
+        if not getattr(self, '_dev_enabled', False):
+            ans = QMessageBox.question(
+                self, _tr(self, 'warn_title'), _tr(self, 'warn'),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if ans != QMessageBox.Yes:
+                return
+        self._dev_enabled = not bool(getattr(self, '_dev_enabled', False))
+        QSettings('UT61E', 'UT61E_Logger').setValue('device_control_enabled', self._dev_enabled)
+        _update(self)
+
+    def _menu(self):
+        if getattr(self, '_dev_menu_added', False):
+            return
+        btn = getattr(self, '_fl_more', None)
+        m = btn.menu() if btn is not None else None
+        if m is None:
+            return
+        m.addSeparator()
+        a = m.addAction(_tr(self, 'menu_on'))
+        a.setCheckable(True)
+        a.setChecked(bool(getattr(self, '_dev_enabled', False)))
+        a.triggered.connect(lambda: _toggle(self))
+        self._dev_menu_action = a
+        self._dev_menu_added = True
+
+    def _retranslate(self):
+        box = getattr(self, '_dev_box', None)
+        if box is not None:
+            box.setTitle(_tr(self, 'group'))
+        for key, b in getattr(self, '_dev_btns', {}).items():
+            b.setText(_tr(self, key))
+            b.setToolTip(_tr(self, 'tip'))
+        a = getattr(self, '_dev_menu_action', None)
+        if a is not None:
+            a.setText(_tr(self, 'menu_on'))
+            a.setChecked(bool(getattr(self, '_dev_enabled', False)))
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        self._dev_enabled = QSettings('UT61E', 'UT61E_Logger').value(
+            'device_control_enabled', False, type=bool)
+        try:
+            _build(self)
+            _menu(self)
+        except Exception:
+            pass
+
+    MW.__init__ = __init__
+
+    orig_ui = getattr(MW, 'update_ui', None)
+    if orig_ui is not None:
+        def update_ui(self, *a, **kw):
+            r = orig_ui(self, *a, **kw)
+            try:
+                _update(self)
+            except Exception:
+                pass
+            return r
+        MW.update_ui = update_ui
+
+    orig_rt = getattr(MW, 'retranslate_ui', None)
+    if orig_rt is not None:
+        def retranslate_ui(self, *a, **kw):
+            r = orig_rt(self, *a, **kw)
+            try:
+                _retranslate(self)
+            except Exception:
+                pass
+            return r
+        MW.retranslate_ui = retranslate_ui
+
+    MW._device_control_installed = True
+
+
+_install_device_control()
