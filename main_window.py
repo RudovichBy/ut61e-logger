@@ -204,7 +204,16 @@ class AboutDialog(QDialog):
                 key_path = r"Software\UT61E\UT61E_Logger"
                 try:
                     winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path)
-                    webbrowser.open("regedit")
+                    try:
+                        _rk = winreg.CreateKey(
+                            winreg.HKEY_CURRENT_USER,
+                            r'Software\Microsoft\Windows\CurrentVersion\Applets\Regedit')
+                        winreg.SetValueEx(_rk, 'LastKey', 0, winreg.REG_SZ,
+                                          r'HKEY_CURRENT_USER\Software\UT61E\UT61E_Logger')
+                        winreg.CloseKey(_rk)
+                    except Exception:
+                        pass
+                    subprocess.Popen(['regedit'])
                 except FileNotFoundError:
                     QMessageBox.information(self, "Настройки", "Настройки хранятся в реестре Windows (HKEY_CURRENT_USER\\Software\\UT61E\\UT61E_Logger). Отдельной папки нет.")
             else:
@@ -884,7 +893,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.i18n = I18N('ru')
         self.current_language = 'ru'  # Текущий язык интерфейса
-        self.VERSION = '3.12.0'
+        self.VERSION = '3.13.0'
         self.driver = None
         self.protocol = None
         self.measurements: List[Measurement] = []
@@ -1906,14 +1915,10 @@ class MainWindow(QMainWindow):
             ws.column_dimensions['A'].width = 8
             ws.column_dimensions['B'].width = 15
             ws.column_dimensions['C'].width = 12
-            if 'min' in col_indices.values():
-                ws.column_dimensions['D'].width = 15
-            if 'max' in col_indices.values():
-                max_col_letter = chr(ord('A') + list(col_indices.keys())[-1] - 1)
-                ws.column_dimensions[max_col_letter].width = 15
-            if 'comment' in col_indices.values():
-                comment_col_letter = chr(ord('A') + list(col_indices.keys())[-1] - 1)
-                ws.column_dimensions[comment_col_letter].width = 30
+            for _f, _w in (('min', 15), ('max', 15), ('comment', 30)):
+                for _c, _fld in col_indices.items():
+                    if _fld == _f:
+                        ws.column_dimensions[chr(ord('A') + _c - 1)].width = _w
 
             wb.save(filepath)
             QMessageBox.information(self, self.i18n.tr('success'), self.i18n.tr('exported', len(self.table_records)))
@@ -5789,3 +5794,1195 @@ def _install_device_control():
 
 
 _install_device_control()
+
+
+# ===== v3.12.0-alpha.11: авто-фиксация диапазона при привязке =====
+RANGELOCK_UI = {
+    'ru': {
+        'chk': 'Фиксировать диапазон',
+        'tip': ('При включённой привязке к строке переводит мультиметр в MANUAL '
+                '(команда RANGE). Убирает «хвост» авторанжа на MΩ при отрыве щупов. '
+                'При снятии привязки возвращается AUTO'),
+        'locked': '· диапазон зафиксирован',
+        'pending': '· фиксация диапазона…',
+        'failed': '· прибор остался в AUTO',
+    },
+    'en': {
+        'chk': 'Lock range',
+        'tip': ('While a row is linked, switches the multimeter to MANUAL (RANGE command). '
+                'Removes the MΩ autorange tail when probes are lifted. '
+                'AUTO is restored when the link is cleared'),
+        'locked': '· range locked',
+        'pending': '· locking range…',
+        'failed': '· device stayed in AUTO',
+    },
+}
+
+
+def _install_range_autolock():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_range_autolock_installed', False):
+        return
+    import time as _t
+    from PyQt5.QtCore import Qt, QSettings
+    from PyQt5.QtWidgets import QCheckBox, QLabel, QLayout
+
+    def _tr(self, key):
+        lang = getattr(self, 'current_language', 'ru')
+        return RANGELOCK_UI.get(lang, RANGELOCK_UI['ru']).get(key, key)
+
+    def _find_layout(w):
+        par = w.parentWidget()
+        while par is not None:
+            for lay in par.findChildren(QLayout):
+                if lay.indexOf(w) >= 0 and hasattr(lay, 'insertWidget'):
+                    return lay
+            par = par.parentWidget()
+        return None
+
+    def _label(self):
+        lbl = getattr(self, '_rl_lbl', None)
+        if lbl is None:
+            return
+        st = self._rl_state
+        if not st['active']:
+            txt, col = '', '#888888'
+        elif st['ok']:
+            txt, col = _tr(self, 'locked'), '#3fb950'
+        elif st['tries'] >= 3:
+            txt, col = _tr(self, 'failed'), '#d29922'
+        else:
+            txt, col = _tr(self, 'pending'), '#ff9800'
+        if lbl.text() != txt:
+            lbl.setText(txt)
+            lbl.setStyleSheet('color: %s; font-weight: bold; padding: 0 4px;' % col)
+
+    def _send(self, cmd):
+        drv = getattr(self, 'driver', None)
+        if drv is not None and hasattr(drv, 'send_command'):
+            try:
+                drv.send_command(cmd)
+                return True
+            except Exception:
+                return False
+        return False
+
+    def _release(self):
+        st = self._rl_state
+        if st['active']:
+            _send(self, 'auto')
+        st['active'] = False
+        st['ok'] = False
+        st['tries'] = 0
+        _label(self)
+
+    def _on_toggle(self, on):
+        self._rl_enabled = bool(on)
+        QSettings('UT61E', 'UT61E_Logger').setValue('autolock_range_on_link', bool(on))
+        if not on:
+            _release(self)
+
+    def _build(self):
+        anchor = getattr(self, 'chk_link', None)
+        if anchor is None:
+            return
+        lay = _find_layout(anchor)
+        if lay is None:
+            return
+        par = anchor.parentWidget()
+        cb = QCheckBox(_tr(self, 'chk'), par)
+        cb.setChecked(QSettings('UT61E', 'UT61E_Logger').value(
+            'autolock_range_on_link', False, type=bool))
+        cb.setToolTip(_tr(self, 'tip') if getattr(self, 'tooltips_enabled', False) else '')
+        cb.toggled.connect(lambda v: _on_toggle(self, v))
+        i = lay.indexOf(anchor)
+        lay.insertWidget(i + 1 if i >= 0 else lay.count(), cb)
+        lbl = QLabel('', par)
+        lay.insertWidget(lay.indexOf(cb) + 1, lbl)
+        self._rl_chk = cb
+        self._rl_lbl = lbl
+        self._rl_enabled = cb.isChecked()
+        _label(self)
+
+    def _tick(self):
+        pass  # alpha.12: логика перенесена в _install_range_autolock_v2
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        self._rl_state = {'active': False, 'ok': False, 'tries': 0, 't': 0.0}
+        self._rl_enabled = False
+        try:
+            _build(self)
+        except Exception:
+            pass
+
+    MW.__init__ = __init__
+
+    orig_ui = getattr(MW, 'update_ui', None)
+    if orig_ui is not None:
+        def update_ui(self):
+            r = orig_ui(self)
+            try:
+                _tick(self)
+            except Exception:
+                pass
+            return r
+        MW.update_ui = update_ui
+
+    orig_tc = getattr(MW, 'toggle_connection', None)
+    if orig_tc is not None:
+        def toggle_connection(self):
+            if getattr(self, 'driver', None) is not None:
+                try:
+                    if self._rl_state['active']:
+                        _release(self)
+                        _t.sleep(0.45)   # дать потоку отправить AUTO до disconnect
+                except Exception:
+                    pass
+            return orig_tc(self)
+        MW.toggle_connection = toggle_connection
+
+    orig_close = getattr(MW, 'closeEvent', None)
+
+    def closeEvent(self, event):
+        try:
+            if getattr(self, 'driver', None) is not None and self._rl_state['active']:
+                _release(self)
+                _t.sleep(0.45)
+        except Exception:
+            pass
+        if orig_close is not None:
+            return orig_close(self, event)
+        event.accept()
+
+    MW.closeEvent = closeEvent
+
+    orig_rt = getattr(MW, 'retranslate_ui', None)
+    if orig_rt is not None:
+        def retranslate_ui(self):
+            r = orig_rt(self)
+            try:
+                cb = getattr(self, '_rl_chk', None)
+                if cb is not None:
+                    cb.setText(_tr(self, 'chk'))
+                    cb.setToolTip(_tr(self, 'tip') if getattr(self, 'tooltips_enabled', False) else '')
+                _label(self)
+            except Exception:
+                pass
+            return r
+        MW.retranslate_ui = retranslate_ui
+
+    MW._rl_release = _release
+    MW._range_autolock_installed = True
+
+
+_install_range_autolock()
+
+
+# ===== v3.12.0-alpha.12: фиксация после стабилизации + защёлка =====
+RL2_UI = {
+    'ru': {'settling': '\u00b7 стабилизация\u2026',
+           'locking': '\u00b7 фиксация\u2026',
+           'locked': '\u00b7 зафиксирован R%s',
+           'held': '\u00b7 значение удержано'},
+    'en': {'settling': '\u00b7 settling\u2026',
+           'locking': '\u00b7 locking\u2026',
+           'locked': '\u00b7 locked R%s',
+           'held': '\u00b7 value held'},
+}
+
+
+def _install_range_autolock_v2():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_rl2_installed', False):
+        return
+    import time as _t
+
+    WIN = 5
+    TOL = 0.005
+    NEW = 0.10
+
+    def _tr2(self, k):
+        lang = getattr(self, 'current_language', 'ru')
+        return RL2_UI.get(lang, RL2_UI['ru']).get(k, k)
+
+    def _st(self):
+        st = getattr(self, '_rl_state', None)
+        if st is None:
+            st = self._rl_state = {}
+        for k, v in (('active', False), ('ok', False), ('tries', 0), ('t', 0.0),
+                     ('row', None), ('win', []), ('rngs', []),
+                     ('latched', None), ('allow', 0.0), ('locked_range', None)):
+            st.setdefault(k, v)
+        return st
+
+    def _lbl2(self, txt, col):
+        lbl = getattr(self, '_rl_lbl', None)
+        if lbl is not None and lbl.text() != txt:
+            lbl.setText(txt)
+            lbl.setStyleSheet('color: %s; font-weight: bold; padding: 0 4px;' % col)
+
+    def _send2(self, cmd):
+        drv = getattr(self, 'driver', None)
+        if drv is not None and hasattr(drv, 'send_command'):
+            try:
+                drv.send_command(cmd)
+                return True
+            except Exception:
+                return False
+        return False
+
+    def _release2(self):
+        st = _st(self)
+        if st['active']:
+            _send2(self, 'auto')
+        st['active'] = False
+        st['ok'] = False
+        st['tries'] = 0
+        st['win'] = []
+        st['rngs'] = []
+        st['latched'] = None
+        st['allow'] = 0.0
+        st['locked_range'] = None
+        st['row'] = None
+        _lbl2(self, '', '#888888')
+
+    def _on(self):
+        return bool(getattr(self, '_rl_enabled', False))
+
+    def _tick2(self):
+        pass  # alpha.13: логика перенесена
+
+    def _gate(self):
+        return True  # alpha.13: гейт перенесён
+
+    orig_link = getattr(MW, '_update_linked_row', None)
+    if orig_link is not None:
+        def _update_linked_row(self, latest):
+            try:
+                if not _gate(self):
+                    return
+            except Exception:
+                pass
+            return orig_link(self, latest)
+        MW._update_linked_row = _update_linked_row
+
+    orig_ui = getattr(MW, 'update_ui', None)
+    if orig_ui is not None:
+        def update_ui(self):
+            r = orig_ui(self)
+            try:
+                _tick2(self)
+            except Exception:
+                pass
+            return r
+        MW.update_ui = update_ui
+
+    orig_tc = getattr(MW, 'toggle_connection', None)
+    if orig_tc is not None:
+        def toggle_connection(self):
+            try:
+                if getattr(self, 'driver', None) is not None and _st(self)['active']:
+                    _release2(self)
+                    _t.sleep(0.45)
+            except Exception:
+                pass
+            return orig_tc(self)
+        MW.toggle_connection = toggle_connection
+
+    orig_close = getattr(MW, 'closeEvent', None)
+
+    def closeEvent(self, event):
+        try:
+            if getattr(self, 'driver', None) is not None and _st(self)['active']:
+                _release2(self)
+                _t.sleep(0.45)
+        except Exception:
+            pass
+        if orig_close is not None:
+            return orig_close(self, event)
+        event.accept()
+
+    MW.closeEvent = closeEvent
+
+    orig_rt = getattr(MW, 'retranslate_ui', None)
+    if orig_rt is not None:
+        def retranslate_ui(self):
+            r = orig_rt(self)
+            try:
+                _tick2(self)
+            except Exception:
+                pass
+            return r
+        MW.retranslate_ui = retranslate_ui
+
+    MW._rl2_release = _release2
+    MW._rl2_installed = True
+
+
+_install_range_autolock_v2()
+
+
+# ===== v3.12.0-alpha.13: только установившееся =====
+RL3_UI = {
+    'ru': {
+        'chk': 'Показывать только установившееся',
+        'tip': ('Пока показание не установилось, привязанная строка сохраняет '
+                'прежнее значение. Запись — только после устойчивого плато '
+                '(5 отсчётов, разброс \u22640.5%, диапазон постоянный)'),
+        'settling': '\u00b7 стабилизация\u2026',
+        'settled': '\u00b7 установившееся',
+        'locking': '\u00b7 фиксация\u2026',
+        'locked': '\u00b7 зафиксирован R%s',
+        'held': '\u00b7 значение удержано',
+    },
+    'en': {
+        'chk': 'Show settled values only',
+        'tip': ('Until the reading settles, the linked row keeps its previous value. '
+                'Writing happens only after a stable plateau '
+                '(5 samples, spread \u22640.5%, constant range)'),
+        'settling': '\u00b7 settling\u2026',
+        'settled': '\u00b7 settled',
+        'locking': '\u00b7 locking\u2026',
+        'locked': '\u00b7 locked R%s',
+        'held': '\u00b7 value held',
+    },
+}
+
+
+def _install_settled_only():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_rl3_installed', False):
+        return
+    import time as _t
+    from PyQt5.QtCore import Qt, QSettings
+    from PyQt5.QtWidgets import QCheckBox, QLayout
+
+    WIN = 5
+    TOL = 0.005
+    NEW = 0.10
+
+    def _tr3(self, k):
+        lang = getattr(self, 'current_language', 'ru')
+        return RL3_UI.get(lang, RL3_UI['ru']).get(k, k)
+
+    def _st3(self):
+        st = getattr(self, '_rl_state', None)
+        if st is None:
+            st = self._rl_state = {}
+        for k, v in (('active', False), ('ok', False), ('tries', 0), ('t', 0.0),
+                     ('row', None), ('win', []), ('rngs', []),
+                     ('latched', None), ('allow', 0.0), ('locked_range', None)):
+            st.setdefault(k, v)
+        return st
+
+    def _lock_on(self):
+        return bool(getattr(self, '_rl_enabled', False))
+
+    def _settled_on(self):
+        return bool(getattr(self, '_rl_settled_only', False))
+
+    def _lbl3(self, txt, col):
+        lbl = getattr(self, '_rl_lbl', None)
+        if lbl is not None and lbl.text() != txt:
+            lbl.setText(txt)
+            lbl.setStyleSheet('color: %s; font-weight: bold; padding: 0 4px;' % col)
+
+    def _send3(self, cmd):
+        drv = getattr(self, 'driver', None)
+        if drv is not None and hasattr(drv, 'send_command'):
+            try:
+                drv.send_command(cmd)
+                return True
+            except Exception:
+                return False
+        return False
+
+    def _tips3(self):
+        on = bool(getattr(self, 'tooltips_enabled', False))
+        lang = getattr(self, 'current_language', 'ru')
+        rlui = globals().get('RANGELOCK_UI') or {}
+        lock_tip = rlui.get(lang, rlui.get('ru', {})).get('tip', '')
+        cb = getattr(self, '_rl_chk', None)
+        if cb is not None:
+            cb.setToolTip(lock_tip if on else '')
+        cb2 = getattr(self, '_rl_settled_chk', None)
+        if cb2 is not None:
+            cb2.setToolTip(_tr3(self, 'tip') if on else '')
+
+    def _find_layout(w):
+        par = w.parentWidget()
+        while par is not None:
+            for lay in par.findChildren(QLayout):
+                if lay.indexOf(w) >= 0 and hasattr(lay, 'insertWidget'):
+                    return lay
+            par = par.parentWidget()
+        return None
+
+    def _release3(self):
+        st = _st3(self)
+        if st['active']:
+            _send3(self, 'auto')
+        st['active'] = False
+        st['ok'] = False
+        st['tries'] = 0
+        st['win'] = []
+        st['rngs'] = []
+        st['latched'] = None
+        st['allow'] = 0.0
+        st['locked_range'] = None
+        st['row'] = None
+        _lbl3(self, '', '#888888')
+
+    def _on_settled(self, on):
+        self._rl_settled_only = bool(on)
+        QSettings('UT61E', 'UT61E_Logger').setValue('link_settled_only', bool(on))
+        st = _st3(self)
+        st['win'] = []
+        st['rngs'] = []
+        st['latched'] = None
+        st['allow'] = 0.0
+        if not on and not _lock_on(self):
+            _release3(self)
+
+    def _build3(self):
+        anchor = getattr(self, '_rl_chk', None) or getattr(self, 'chk_link', None)
+        if anchor is None:
+            return
+        lay = _find_layout(anchor)
+        if lay is None:
+            return
+        cb = QCheckBox(_tr3(self, 'chk'), anchor.parentWidget())
+        cb.setChecked(QSettings('UT61E', 'UT61E_Logger').value(
+            'link_settled_only', False, type=bool))
+        cb.toggled.connect(lambda v: _on_settled(self, v))
+        i = lay.indexOf(anchor)
+        lay.insertWidget(i + 1 if i >= 0 else lay.count(), cb)
+        self._rl_settled_chk = cb
+        self._rl_settled_only = cb.isChecked()
+        _tips3(self)
+
+    def _tick3(self):
+        pass  # alpha.14: логика перенесена
+
+    def _gate3(self):
+        return True  # alpha.14: гейт перенесён
+
+    orig_link = getattr(MW, '_update_linked_row', None)
+    if orig_link is not None:
+        def _update_linked_row(self, latest):
+            try:
+                if not _gate3(self):
+                    return
+            except Exception:
+                pass
+            return orig_link(self, latest)
+        MW._update_linked_row = _update_linked_row
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        self._rl_settled_only = False
+        try:
+            _build3(self)
+            t = getattr(self, 'chk_tooltips', None)
+            if t is not None:
+                t.stateChanged.connect(lambda _s: _tips3(self))
+        except Exception:
+            pass
+
+    MW.__init__ = __init__
+
+    orig_ui = getattr(MW, 'update_ui', None)
+    if orig_ui is not None:
+        def update_ui(self):
+            r = orig_ui(self)
+            try:
+                _tick3(self)
+            except Exception:
+                pass
+            return r
+        MW.update_ui = update_ui
+
+    orig_rt = getattr(MW, 'retranslate_ui', None)
+    if orig_rt is not None:
+        def retranslate_ui(self):
+            r = orig_rt(self)
+            try:
+                cb = getattr(self, '_rl_settled_chk', None)
+                if cb is not None:
+                    cb.setText(_tr3(self, 'chk'))
+                _tips3(self)
+                _tick3(self)
+            except Exception:
+                pass
+            return r
+        MW.retranslate_ui = retranslate_ui
+
+    MW._rl3_release = _release3
+    MW._rl3_tips = _tips3
+    MW._rl3_installed = True
+
+
+_install_settled_only()
+
+
+# ===== v3.12.0-alpha.14: предикат stable =====
+RL4_UI = {
+    'ru': {'settling': '\u00b7 стабилизация\u2026',
+           'settled': '\u00b7 установившееся',
+           'locking': '\u00b7 фиксация\u2026',
+           'locked': '\u00b7 зафиксирован R%s',
+           'held': '\u00b7 значение удержано',
+           'nostable': '\u00b7 не стабилизируется'},
+    'en': {'settling': '\u00b7 settling\u2026',
+           'settled': '\u00b7 settled',
+           'locking': '\u00b7 locking\u2026',
+           'locked': '\u00b7 locked R%s',
+           'held': '\u00b7 value held',
+           'nostable': '\u00b7 not settling'},
+}
+
+
+def _install_stable_gate():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_rl4_installed', False):
+        return
+    import time as _t
+
+    WIN = 5
+    TOL = 0.005
+    NEW = 0.10
+    NOSTABLE_SEC = 8.0
+
+    def _tr4(self, k):
+        lang = getattr(self, 'current_language', 'ru')
+        return RL4_UI.get(lang, RL4_UI['ru']).get(k, k)
+
+    def _st4(self):
+        st = getattr(self, '_rl_state', None)
+        if st is None:
+            st = self._rl_state = {}
+        for k, v in (('active', False), ('ok', False), ('tries', 0), ('t', 0.0),
+                     ('row', None), ('win', []), ('rngs', []), ('latched', None),
+                     ('locked_range', None), ('stable', False), ('since', 0.0)):
+            st.setdefault(k, v)
+        return st
+
+    def _lock4(self):
+        return bool(getattr(self, '_rl_enabled', False))
+
+    def _sett4(self):
+        return bool(getattr(self, '_rl_settled_only', False))
+
+    def _lbl4(self, txt, col):
+        lbl = getattr(self, '_rl_lbl', None)
+        if lbl is not None and lbl.text() != txt:
+            lbl.setText(txt)
+            lbl.setStyleSheet('color: %s; font-weight: bold; padding: 0 4px;' % col)
+
+    def _send4(self, cmd):
+        drv = getattr(self, 'driver', None)
+        if drv is not None and hasattr(drv, 'send_command'):
+            try:
+                drv.send_command(cmd)
+                return True
+            except Exception:
+                return False
+        return False
+
+    def _release4(self):
+        st = _st4(self)
+        if st['active']:
+            _send4(self, 'auto')
+        st['active'] = False
+        st['ok'] = False
+        st['tries'] = 0
+        st['win'] = []
+        st['rngs'] = []
+        st['latched'] = None
+        st['locked_range'] = None
+        st['stable'] = False
+        st['since'] = 0.0
+        st['row'] = None
+        _lbl4(self, '', '#888888')
+
+    def _tick4(self):
+        # alpha.15: окно по измерениям, а не по тикам UI
+        MIN_SPAN = 1.0
+        st = _st4(self)
+        st.setdefault('last_m', None)
+        st.setdefault('ts', [])
+        drv = getattr(self, 'driver', None)
+        row = getattr(self, 'linked_row', None)
+        want = (drv is not None and (_lock4(self) or _sett4(self))
+                and bool(getattr(self, 'link_enabled', False))
+                and row is not None)
+        if not want:
+            if st['active'] or st['latched'] is not None or st['win'] or st['stable']:
+                _release4(self)
+            st['last_m'] = None
+            st['ts'] = []
+            st['stable'] = False
+            return
+        if st['row'] != row:
+            _release4(self)
+            st['row'] = row
+            st['last_m'] = None
+            st['ts'] = []
+        ms = getattr(self, 'measurements', None) or []
+        if not ms:
+            return
+        m = ms[-1]
+        if m is st['last_m']:
+            return                      # новых данных нет — состояние не меняем
+        st['last_m'] = m
+        now = _t.time()
+        if getattr(m, 'is_overload', False):
+            st['win'] = []
+            st['rngs'] = []
+            st['ts'] = []
+            st['since'] = 0.0
+            st['stable'] = False
+            if st['latched'] is not None:
+                _lbl4(self, _tr4(self, 'held'), '#3fb950')
+            else:
+                _lbl4(self, _tr4(self, 'settling'), '#ff9800')
+            return
+        try:
+            v = float(m.value)
+        except Exception:
+            return
+        if v != v:
+            return
+        st['win'].append(v)
+        st['rngs'].append(getattr(m, 'range_char', None))
+        st['ts'].append(now)
+        if len(st['win']) > WIN:
+            del st['win'][0]
+            del st['rngs'][0]
+            del st['ts'][0]
+        if not st['since']:
+            st['since'] = now
+        span_t = (st['ts'][-1] - st['ts'][0]) if len(st['ts']) > 1 else 0.0
+        if len(st['win']) < WIN or span_t < MIN_SPAN:
+            st['stable'] = False
+            _lbl4(self, _tr4(self, 'settling'), '#ff9800')
+            return
+        mean = sum(st['win']) / len(st['win'])
+        spread = max(st['win']) - min(st['win'])
+        if spread > max(abs(mean) * TOL, 1e-9) or len(set(st['rngs'])) != 1:
+            st['stable'] = False
+            if now - st['since'] > NOSTABLE_SEC:
+                _lbl4(self, _tr4(self, 'nostable'), '#d29922')
+            else:
+                _lbl4(self, _tr4(self, 'settling'), '#ff9800')
+            return
+        st['since'] = 0.0
+        st['stable'] = True
+        if st['latched'] is None or \
+                abs(mean - st['latched']) > max(abs(st['latched']) * NEW, 1e-9):
+            st['latched'] = mean
+        if _lock4(self):
+            if not st['active']:
+                if _send4(self, 'range'):
+                    st['active'] = True
+                    st['locked_range'] = st['rngs'][-1]
+            st['ok'] = not bool(getattr(m, 'is_auto', True))
+            if st['ok']:
+                _lbl4(self, _tr4(self, 'locked') % (st['locked_range'] or '?'), '#3fb950')
+            else:
+                _lbl4(self, _tr4(self, 'locking'), '#ff9800')
+        else:
+            _lbl4(self, _tr4(self, 'settled'), '#3fb950')
+
+    def _gate4(self):
+        if not (_lock4(self) or _sett4(self)):
+            return True
+        return bool(_st4(self)['stable'])
+
+    orig_link = getattr(MW, '_update_linked_row', None)
+    if orig_link is not None:
+        def _update_linked_row(self, latest):
+            try:
+                if not _gate4(self):
+                    return
+            except Exception:
+                pass
+            return orig_link(self, latest)
+        MW._update_linked_row = _update_linked_row
+
+    orig_ui = getattr(MW, 'update_ui', None)
+    if orig_ui is not None:
+        def update_ui(self):
+            try:
+                _tick4(self)      # ДО базового метода: гейт видит свежее состояние
+            except Exception:
+                pass
+            return orig_ui(self)
+        MW.update_ui = update_ui
+
+    orig_tc = getattr(MW, 'toggle_connection', None)
+    if orig_tc is not None:
+        def toggle_connection(self):
+            try:
+                if getattr(self, 'driver', None) is not None and _st4(self)['active']:
+                    _release4(self)
+                    _t.sleep(0.45)
+            except Exception:
+                pass
+            return orig_tc(self)
+        MW.toggle_connection = toggle_connection
+
+    orig_close = getattr(MW, 'closeEvent', None)
+
+    def closeEvent(self, event):
+        try:
+            if getattr(self, 'driver', None) is not None and _st4(self)['active']:
+                _release4(self)
+                _t.sleep(0.45)
+        except Exception:
+            pass
+        if orig_close is not None:
+            return orig_close(self, event)
+        event.accept()
+
+    MW.closeEvent = closeEvent
+
+    orig_rt = getattr(MW, 'retranslate_ui', None)
+    if orig_rt is not None:
+        def retranslate_ui(self):
+            r = orig_rt(self)
+            try:
+                _tick4(self)
+            except Exception:
+                pass
+            return r
+        MW.retranslate_ui = retranslate_ui
+
+    MW._rl4_tick = _tick4
+    MW._rl4_gate = _gate4
+    MW._rl4_release = _release4
+    MW._rl4_installed = True
+
+
+_install_stable_gate()
+
+
+# ===== v3.12.0-alpha.16: Min/Max в единицах показания =====
+def _install_minmax_units():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_mm_units_installed', False):
+        return
+    import time as _t
+
+    PREFIX = {'k': 1e3, 'M': 1e6, 'm': 1e-3, 'u': 1e-6,
+              '\u00b5': 1e-6, '\u03bc': 1e-6, 'n': 1e-9}
+
+    def _factor(u):
+        s = (u or '').strip()
+        return PREFIX.get(s[0], 1.0) if len(s) > 1 else 1.0
+
+    def _num(t):
+        try:
+            return float(str(t).strip().replace(',', '.'))
+        except (TypeError, ValueError):
+            return None
+
+    def _rng(m):
+        try:
+            return m._data.get('range')
+        except Exception:
+            return getattr(m, 'range_char', None)
+
+    # --- 1. автозапись: делим на множитель приставки ---
+    orig_add = getattr(MW, 'add_record_auto', None)
+    if orig_add is not None:
+        def add_record_auto(self, value, unit, min_v, max_v):
+            f = _factor(unit)
+            if f != 1.0:
+                if isinstance(min_v, (int, float)):
+                    min_v = min_v / f
+                if isinstance(max_v, (int, float)):
+                    max_v = max_v / f
+            return orig_add(self, value, unit, min_v, max_v)
+        MW.add_record_auto = add_record_auto
+
+    # --- 2. обновление Min/Max активной записи ---
+    orig_mm = getattr(MW, 'update_active_record_minmax', None)
+    if orig_mm is not None:
+        def update_active_record_minmax(self, min_v, max_v):
+            idx = getattr(self, 'active_record_index', None)
+            recs = getattr(self, 'table_records', None) or []
+            if idx is not None and idx < len(recs):
+                f = _factor(recs[idx].get('unit'))
+                if f != 1.0:
+                    if isinstance(min_v, (int, float)):
+                        min_v = min_v / f
+                    if isinstance(max_v, (int, float)):
+                        max_v = max_v / f
+            return orig_mm(self, min_v, max_v)
+        MW.update_active_record_minmax = update_active_record_minmax
+
+    # --- 3. смена диапазона -> окно сегмента заново ---
+    orig_auto = getattr(MW, 'process_auto_record', None)
+    if orig_auto is not None:
+        def process_auto_record(self, m):
+            try:
+                r = _rng(m)
+                prev = getattr(self, '_mm_range', None)
+                self._mm_range = r
+                linked = (getattr(self, 'link_enabled', False)
+                          and getattr(self, 'linked_row', None) is not None)
+                if (prev is not None and r != prev and not linked
+                        and not getattr(m, 'is_overload', False)):
+                    v = _num(getattr(m, 'value', None))
+                    if v is not None and v == v:
+                        self.segment_values = [v]
+                        self.stabilization_start = _t.time()
+            except Exception:
+                pass
+            return orig_auto(self, m)
+        MW.process_auto_record = process_auto_record
+
+    # --- 4. привязка: смена единиц -> Min/Max заново ---
+    orig_link = getattr(MW, '_update_linked_row', None)
+    if orig_link is not None:
+        def _update_linked_row(self, latest):
+            row = getattr(self, 'linked_row', None)
+            recs = getattr(self, 'table_records', None) or []
+            prev = recs[row].get('unit') if (row is not None and row < len(recs)) else None
+            r = orig_link(self, latest)
+            try:
+                if row is not None and row < len(recs):
+                    rec = recs[row]
+                    if prev is not None and rec.get('unit') != prev:
+                        v = _num(rec.get('value'))
+                        rec['min'] = v
+                        rec['max'] = v
+                        tbl = self.table
+                        blocked = tbl.signalsBlocked()
+                        tbl.blockSignals(True)
+                        try:
+                            for c, k in ((getattr(self, 'COL_MIN', 3), 'min'),
+                                         (getattr(self, 'COL_MAX', 4), 'max')):
+                                it = tbl.item(row, c)
+                                if it is not None:
+                                    it.setText('' if v is None else '%.4f' % v)
+                        finally:
+                            tbl.blockSignals(blocked)
+            except Exception:
+                pass
+            return r
+        MW._update_linked_row = _update_linked_row
+
+    MW._mm_units_installed = True
+
+
+_install_minmax_units()
+
+
+# ===== v3.12.0-alpha.18: вид — плотная таблица, размер дисплея, сброс =====
+L18_UI = {
+    'ru': {'menu': 'Вид', 'dense': 'Плотная таблица',
+           'font': 'Размер дисплея', 'reset': 'Сбросить вид'},
+    'en': {'menu': 'View', 'dense': 'Dense table',
+           'font': 'Display size', 'reset': 'Reset layout'},
+}
+
+
+def _install_layout_slim():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_layout_slim_installed', False):
+        return
+    from PyQt5.QtCore import QSettings, QTimer
+    from PyQt5.QtGui import QFont
+    from PyQt5.QtWidgets import QActionGroup, QHeaderView
+
+    SET = lambda: QSettings('UT61E', 'UT61E_Logger')
+
+    def _tr(self, k):
+        lang = getattr(self, 'current_language', 'ru')
+        return L18_UI.get(lang, L18_UI['ru']).get(k, k)
+
+    def _st(self):
+        st = getattr(self, '_lay18', None)
+        if st is None:
+            st = self._lay18 = {'dense': False, 'pt': 72, 'font_acts': []}
+        return st
+
+    def _dense(self, on):
+        st = _st(self)
+        st['dense'] = bool(on)
+        SET().setValue('layout_dense', bool(on))
+        tbl = getattr(self, 'table', None)
+        if tbl is None:
+            return
+        if not hasattr(tbl, '_lay_base_qss'):
+            tbl._lay_base_qss = tbl.styleSheet() or ''
+        extra = ("\nQTableWidget::item { padding: 1px 4px; }" if on
+                 else "\nQTableWidget::item { padding: 4px; }")
+        tbl.setStyleSheet(tbl._lay_base_qss + extra)
+        size = int(getattr(self, '_tbl_font_size', 10))
+        h = size + (7 if on else 15)
+        vh = tbl.verticalHeader()
+        vh.setSectionResizeMode(QHeaderView.Fixed)
+        vh.setDefaultSectionSize(h)
+        for r in range(tbl.rowCount()):
+            tbl.setRowHeight(r, h)
+        a = getattr(self, '_lay18_a_dense', None)
+        if a is not None:
+            a.setChecked(bool(on))
+
+    def _font(self, pt):
+        pt = int(pt)
+        st = _st(self)
+        st['pt'] = pt
+        SET().setValue('layout_value_pt', pt)
+        lbl = getattr(self, 'value_label', None)
+        if lbl is not None:
+            lbl.setFont(QFont('Consolas', pt, QFont.Bold))
+        for a, v in st.get('font_acts', []):
+            a.setChecked(v == pt)
+
+    def _reset(self):
+        _dense(self, False)
+        _font(self, 72)
+        s = SET()
+        for k in ('layout_collapsed_display', 'layout_collapsed_stats',
+                  'layout_collapsed_auto', 'layout_collapsed_export',
+                  'layout_compact', 'layout_sb_stats', 'layout_anim'):
+            s.remove(k)
+        _menu_sync(self)
+
+    def _menu_sync(self):
+        st = _st(self)
+        a = getattr(self, '_lay18_a_dense', None)
+        if a is not None:
+            a.setChecked(bool(st['dense']))
+        for act, v in st.get('font_acts', []):
+            act.setChecked(v == st['pt'])
+
+    def _menu(self):
+        if getattr(self, '_lay18_menu_added', False):
+            return
+        btn = getattr(self, '_fl_more', None)
+        m = btn.menu() if btn is not None else None
+        if m is None:
+            return
+        st = _st(self)
+        m.addSeparator()
+        sub = m.addMenu(_tr(self, 'menu'))
+        self._lay18_menu = sub
+        a_d = sub.addAction(_tr(self, 'dense'))
+        a_d.setCheckable(True)
+        a_d.setShortcut('Ctrl+D')
+        a_d.triggered.connect(lambda v: _dense(self, v))
+        self._lay18_a_dense = a_d
+        fsub = sub.addMenu(_tr(self, 'font'))
+        self._lay18_fmenu = fsub
+        grp = QActionGroup(self)
+        st['font_acts'] = []
+        for pt in (40, 56, 72, 88):
+            a = fsub.addAction('%d pt' % pt)
+            a.setCheckable(True)
+            a.setChecked(pt == st['pt'])
+            a.triggered.connect(lambda _c, v=pt: _font(self, v))
+            grp.addAction(a)
+            st['font_acts'].append((a, pt))
+        sub.addSeparator()
+        a_r = sub.addAction(_tr(self, 'reset'))
+        a_r.triggered.connect(lambda: _reset(self))
+        self._lay18_a_reset = a_r
+        self._lay18_menu_added = True
+        _menu_sync(self)
+
+    def _retranslate(self):
+        sub = getattr(self, '_lay18_menu', None)
+        if sub is not None:
+            sub.setTitle(_tr(self, 'menu'))
+        a = getattr(self, '_lay18_a_dense', None)
+        if a is not None:
+            a.setText(_tr(self, 'dense'))
+        fm = getattr(self, '_lay18_fmenu', None)
+        if fm is not None:
+            fm.setTitle(_tr(self, 'font'))
+        ar = getattr(self, '_lay18_a_reset', None)
+        if ar is not None:
+            ar.setText(_tr(self, 'reset'))
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        st = _st(self)
+        s = SET()
+        st['dense'] = s.value('layout_dense', False, type=bool)
+        st['pt'] = int(s.value('layout_value_pt', 72))
+        try:
+            _dense(self, st['dense'])
+            _font(self, st['pt'])
+            _menu(self)
+            QTimer.singleShot(0, lambda: _menu(self))
+        except Exception:
+            pass
+
+    MW.__init__ = __init__
+
+    orig_rt = getattr(MW, 'retranslate_ui', None)
+    if orig_rt is not None:
+        def retranslate_ui(self):
+            r = orig_rt(self)
+            try:
+                _retranslate(self)
+            except Exception:
+                pass
+            return r
+        MW.retranslate_ui = retranslate_ui
+
+    orig_refresh = getattr(MW, 'refresh_table', None)
+    if orig_refresh is not None:
+        def refresh_table(self, *a, **kw):
+            r = orig_refresh(self, *a, **kw)
+            try:
+                if _st(self)['dense']:
+                    _dense(self, True)
+            except Exception:
+                pass
+            return r
+        MW.refresh_table = refresh_table
+
+    MW._lay18_dense = _dense
+    MW._lay18_font = _font
+    MW._lay18_reset = _reset
+    MW._layout_slim_installed = True
+
+
+_install_layout_slim()
+
+
+# ===== v3.12.0-alpha.21: выравнивание меню =====
+def _install_menu_marks():
+    MW = globals().get('MainWindow')
+    if MW is None or getattr(MW, '_menu_marks_installed', False):
+        return
+    import re as _re
+    from PyQt5.QtCore import QTimer
+    from PyQt5.QtGui import QIcon
+    from PyQt5.QtWidgets import QMenu
+
+    STRIP = _re.compile(r'[\s\u2610\u2611\u25cb\u25cf]+$')
+
+    def _refresh(self):
+        for a, get, kind in getattr(self, '_mk_items', []):
+            try:
+                base = STRIP.sub('', a.text() or '').rstrip()
+                on = bool(get(self))
+                if kind == 'radio':
+                    mark = '\u25cf' if on else '\u25cb'
+                else:
+                    mark = '\u2611' if on else '\u2610'
+                txt = base + '   ' + mark
+                if a.text() != txt:
+                    a.setText(txt)
+            except Exception:
+                pass
+
+    def _walk(self, menu, seen=None):
+        if menu is None:
+            return
+        seen = set() if seen is None else seen
+        if id(menu) in seen:
+            return
+        seen.add(id(menu))
+        blank = QIcon()
+        for a in menu.actions():
+            if a.isSeparator():
+                continue
+            if not a.icon().isNull():
+                a.setIcon(blank)
+            if not a.property('_mk_hooked'):
+                a.setProperty('_mk_hooked', True)
+                a.triggered.connect(
+                    lambda _c=False: QTimer.singleShot(0, lambda: _refresh(self)))
+            sub = a.menu()
+            if sub is not None:
+                _walk(self, sub, seen)
+        if not menu.property('_mk_hooked'):
+            menu.setProperty('_mk_hooked', True)
+            menu.aboutToShow.connect(lambda: _refresh(self))
+
+    def _install(self):
+        items = []
+        st = lambda s: getattr(s, '_lay18', {}) or {}
+
+        a = getattr(self, '_lay18_a_dense', None)
+        if a is not None:
+            try:
+                a.triggered.disconnect()
+            except Exception:
+                pass
+            a.setCheckable(False)
+            a.setIcon(QIcon())
+            a.triggered.connect(
+                lambda _c=False: self._lay18_dense(not bool(st(self).get('dense'))))
+            items.append((a, lambda s: bool(st(s).get('dense')), 'check'))
+
+        d = getattr(self, '_dev_menu_action', None)
+        if d is not None:
+            d.setCheckable(False)
+            d.setIcon(QIcon())
+            items.append((d, lambda s: bool(getattr(s, '_dev_enabled', False)), 'check'))
+
+        for act, pt in st(self).get('font_acts', []):
+            act.setCheckable(False)
+            act.setIcon(QIcon())
+            items.append((act,
+                          lambda s, v=pt: int(st(s).get('pt', 72)) == v, 'radio'))
+
+        self._mk_items = items
+        btn = getattr(self, '_fl_more', None)
+        root = btn.menu() if btn is not None else None
+        if root is not None:
+            root.setStyleSheet('')      # оформление берётся из fluent-скина
+            _walk(self, root)
+        _refresh(self)
+
+    orig_init = MW.__init__
+
+    def __init__(self, *a, **kw):
+        orig_init(self, *a, **kw)
+        try:
+            _install(self)
+            QTimer.singleShot(0, lambda: _install(self))
+            QTimer.singleShot(400, lambda: _install(self))
+        except Exception:
+            pass
+
+    MW.__init__ = __init__
+
+    for _name in ('retranslate_ui', 'apply_theme'):
+        _orig = getattr(MW, _name, None)
+        if _orig is None:
+            continue
+
+        def _wrap(orig):
+            def wrapper(self, *a, **kw):
+                r = orig(self, *a, **kw)
+                try:
+                    QTimer.singleShot(0, lambda: _refresh(self))
+                except Exception:
+                    pass
+                return r
+            return wrapper
+
+        setattr(MW, _name, _wrap(_orig))
+
+    MW._mk_refresh = _refresh
+    MW._menu_marks_installed = True
+
+
+_install_menu_marks()

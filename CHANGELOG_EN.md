@@ -5,6 +5,26 @@ All significant changes to the project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/en/).
 
+## [3.13.0] - 2026-12-24
+
+### ✨ Added
+- **Graph bar**: Pause, Auto scale, Fit all and a mode indicator; manual zoom is no longer reset every 100 ms
+- **Device indicators**: model name beside the status, AUTO/MANUAL, DC/AC, MIN/MAX/PEAK and the device bargraph
+- **Multimeter control** (experimental, opt-in): backlight, HOLD, REL, RANGE/AUTO, MIN/MAX, PEAK from the Menu
+- **Auto range lock while linked** (opt-in): the meter switches to MANUAL once the reading settles, removing the MΩ autorange tail
+- **Show settled values only** (opt-in): the row updates only on a stable plateau (5 samples, spread ≤0.5 %, constant range)
+- **View menu**: dense table (Ctrl+D), display size 40/56/72/88 pt, reset layout
+
+### 🔧 Fixed
+- Manual unit edits persist to the table, `last_session.json`, CSV/XLSX export and reference comparison
+- AC modes displayed DC: bit `b[13] & 8` does not discriminate current type — it is now derived from the mode name
+- Mode-line jitter fixed; Record/Clear buttons no longer raise TypeError (explicit slot signatures)
+- CSV write race: the driver thread only enqueues rows, the GUI thread writes and closes with a flush before stop and on exit
+- Unified buffered packet parser for WCH/CP2110: resync on `AB CD`, length and checksum validation
+- Min/Max are normalized to the displayed unit and reset on range/unit change
+- The stability window counts measurements, not UI ticks — the discharge tail is no longer treated as a plateau
+- Dropdown menu items share a single left text edge
+
 ## [3.12.0] - 2026-12-22
 
 ### ✨ Added

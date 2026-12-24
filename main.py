@@ -16,7 +16,7 @@ def main():
     else:
         pass
     app.setApplicationName('UT61E+ Data Logger')
-    app.setApplicationVersion('3.12.0')
+    app.setApplicationVersion('3.13.0')
     app.setStyle('Fusion')
     window = MainWindow()
     window.show()
